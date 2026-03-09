@@ -911,6 +911,8 @@ public class ReportesController : Controller
         var data = await ObtenerCumplimientoDevolucionesAsync(fechaDesde, fechaHasta, idAmbiente);
         var evaluados = data.Where(x => x.Evaluado).ToList();
         var aTiempo = evaluados.Count(x => x.Cumple);
+        var tarde = evaluados.Count(x => !x.Cumple);
+        var vencidosSinDevolver = data.Count(x => x.VencidoSinDevolver);
         var fechaGeneracion = DateTime.Now;
         var usuarioReporte = ObtenerNombreUsuarioReporte();
 
@@ -971,6 +973,20 @@ public class ReportesController : Controller
                 var pct = evaluados.Count > 0 ? Math.Round(aTiempo * 100.0 / evaluados.Count, 1) : 0;
                 page.Footer().Element(c => ConstruirPieCorporativo(c,
                     $"Evaluados: {evaluados.Count} | A tiempo: {aTiempo} | Tarde: {evaluados.Count - aTiempo} | Cumplimiento: {pct}%"));
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Element(c => ConstruirEncabezadoCorporativo(c, "Cumplimiento de Devoluciones (SLA) - Gráfico", usuarioReporte, fechaGeneracion));
+
+                page.Content().PaddingTop(12)
+                    .Element(c => ConstruirGraficoCumplimientoSla(c, aTiempo, tarde, vencidosSinDevolver));
+
+                page.Footer().Element(c => ConstruirPieCorporativo(c, "Visualización comparativa de cumplimiento"));
             });
         }).GeneratePdf();
 
@@ -1033,6 +1049,20 @@ public class ReportesController : Controller
 
                 page.Footer().Element(c => ConstruirPieCorporativo(c,
                     $"Periodo: {desde:dd/MM/yyyy} - {hasta:dd/MM/yyyy} | Bloques reservados: {data.Sum(x => x.TotalReservas)}"));
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Element(c => ConstruirEncabezadoCorporativo(c, "Ocupación por Turnos - Gráfico", usuarioReporte, fechaGeneracion));
+
+                page.Content().PaddingTop(12)
+                    .Element(c => ConstruirGraficoOcupacionTurnos(c, data));
+
+                page.Footer().Element(c => ConstruirPieCorporativo(c, "Visualización de demanda por turno"));
             });
         }).GeneratePdf();
 
@@ -1097,6 +1127,20 @@ public class ReportesController : Controller
 
                 page.Footer().Element(c => ConstruirPieCorporativo(c,
                     $"Operadores con actividad: {data.Count} | Actividad total: {data.Sum(x => x.TotalActividad)}"));
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Element(c => ConstruirEncabezadoCorporativo(c, "Desempeño por Operador - Gráfico", usuarioReporte, fechaGeneracion));
+
+                page.Content().PaddingTop(12)
+                    .Element(c => ConstruirGraficoDesempenoOperadores(c, data));
+
+                page.Footer().Element(c => ConstruirPieCorporativo(c, "Comparativo de índice de desempeño"));
             });
         }).GeneratePdf();
 
@@ -1165,6 +1209,20 @@ public class ReportesController : Controller
 
                 page.Footer().Element(c => ConstruirPieCorporativo(c,
                     $"Llaves críticas: {data.Count(x => x.NivelRiesgo == "Alto")} | Riesgo promedio: {(data.Any() ? Math.Round(data.Average(x => x.PuntajeRiesgo), 1) : 0)}"));
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Element(c => ConstruirEncabezadoCorporativo(c, "Riesgo por Llave - Gráfico", usuarioReporte, fechaGeneracion));
+
+                page.Content().PaddingTop(12)
+                    .Element(c => ConstruirGraficoRiesgoLlaves(c, data));
+
+                page.Footer().Element(c => ConstruirPieCorporativo(c, "Visualización de llaves con mayor criticidad"));
             });
         }).GeneratePdf();
 
@@ -1275,6 +1333,20 @@ public class ReportesController : Controller
                 });
 
                 page.Footer().Element(c => ConstruirPieCorporativo(c, $"Eventos de auditoría: {auditorias.Count}"));
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(10));
+
+                page.Header().Element(c => ConstruirEncabezadoCorporativo(c, "Seguridad y Trazabilidad - Gráficos", usuarioReporte, fechaGeneracion));
+
+                page.Content().PaddingTop(12)
+                    .Element(c => ConstruirGraficoSeguridadTrazabilidad(c, intentos, auditorias));
+
+                page.Footer().Element(c => ConstruirPieCorporativo(c, "Resumen visual de accesos y auditoría"));
             });
         }).GeneratePdf();
 
@@ -2227,6 +2299,189 @@ public class ReportesController : Controller
                     });
                 }
             });
+    }
+
+    private static void ConstruirGraficoBarras(
+        IContainer container,
+        string titulo,
+        IReadOnlyList<(string Etiqueta, double Valor, Color Color)> data,
+        string textoSinDatos,
+        string formatoValor)
+    {
+        var maxValor = Math.Max(1, data.Any() ? data.Max(x => x.Valor) : 1);
+        const float anchoBarra = 330f;
+
+        container
+            .Border(1)
+            .BorderColor(Colors.Blue.Lighten2)
+            .Padding(12)
+            .Column(column =>
+            {
+                column.Spacing(10);
+
+                column.Item()
+                    .Text(titulo)
+                    .SemiBold()
+                    .FontSize(12)
+                    .FontColor(Colors.Blue.Darken3);
+
+                if (!data.Any())
+                {
+                    column.Item().PaddingTop(8)
+                        .AlignCenter()
+                        .Text(textoSinDatos)
+                        .FontColor(Colors.Grey.Darken1)
+                        .FontSize(10);
+                    return;
+                }
+
+                foreach (var item in data)
+                {
+                    var anchoValor = (float)((anchoBarra * item.Valor) / maxValor);
+                    var anchoResto = Math.Max(0, anchoBarra - anchoValor);
+
+                    column.Item().Row(row =>
+                    {
+                        row.RelativeItem(2)
+                            .Text(RecortarTexto(item.Etiqueta, 34))
+                            .FontSize(9)
+                            .FontColor(Colors.Grey.Darken3);
+
+                        row.ConstantItem(anchoBarra + 2)
+                            .Height(16)
+                            .Border(1)
+                            .BorderColor(Colors.Grey.Lighten2)
+                            .Row(barra =>
+                            {
+                                if (anchoValor > 0)
+                                    barra.ConstantItem(anchoValor).Background(item.Color);
+
+                                if (anchoResto > 0)
+                                    barra.ConstantItem(anchoResto).Background(Colors.Grey.Lighten4);
+                            });
+
+                        row.ConstantItem(62)
+                            .AlignRight()
+                            .Text(item.Valor.ToString(formatoValor))
+                            .SemiBold()
+                            .FontSize(9)
+                            .FontColor(Colors.Grey.Darken3);
+                    });
+                }
+            });
+    }
+
+    private static void ConstruirGraficoCumplimientoSla(IContainer container, int aTiempo, int tarde, int vencidosSinDevolver)
+    {
+        var datos = new List<(string Etiqueta, double Valor, Color Color)>
+        {
+            ("A tiempo", aTiempo, Colors.Green.Darken2),
+            ("Devuelto tarde", tarde, Colors.Red.Darken2),
+            ("Vencido sin devolver", vencidosSinDevolver, Colors.Amber.Darken2)
+        };
+
+        ConstruirGraficoBarras(container,
+            "Distribución de cumplimiento",
+            datos,
+            "Sin datos para graficar cumplimiento.",
+            "0");
+    }
+
+    private static void ConstruirGraficoOcupacionTurnos(IContainer container, IReadOnlyList<OcupacionTurnoItem> data)
+    {
+        var porTurno = data
+            .GroupBy(x => x.Turno)
+            .Select(g => (Etiqueta: g.Key, Valor: (double)g.Sum(x => x.TotalReservas), Color: Colors.Cyan.Darken2))
+            .OrderByDescending(x => x.Valor)
+            .Take(10)
+            .ToList();
+
+        ConstruirGraficoBarras(container,
+            "Bloques reservados por turno",
+            porTurno,
+            "Sin datos para graficar ocupación.",
+            "0");
+    }
+
+    private static void ConstruirGraficoDesempenoOperadores(IContainer container, IReadOnlyList<DesempenoOperadorItem> data)
+    {
+        var ranking = data
+            .OrderByDescending(x => x.IndiceDesempeno)
+            .Take(10)
+            .Select(x => (Etiqueta: x.Operador, Valor: x.IndiceDesempeno, Color: Colors.Blue.Darken2))
+            .ToList();
+
+        ConstruirGraficoBarras(container,
+            "Índice de desempeño por operador (Top 10)",
+            ranking,
+            "Sin datos para graficar desempeño.",
+            "0.0");
+    }
+
+    private static void ConstruirGraficoRiesgoLlaves(IContainer container, IReadOnlyList<RiesgoLlaveItem> data)
+    {
+        var ranking = data
+            .OrderByDescending(x => x.PuntajeRiesgo)
+            .Take(10)
+            .Select(x =>
+            {
+                var color = x.NivelRiesgo switch
+                {
+                    "Alto" => Colors.Red.Darken2,
+                    "Medio" => Colors.Amber.Darken2,
+                    _ => Colors.Green.Darken2
+                };
+
+                return (Etiqueta: x.Codigo, Valor: x.PuntajeRiesgo, Color: color);
+            })
+            .ToList();
+
+        ConstruirGraficoBarras(container,
+            "Puntaje de riesgo por llave (Top 10)",
+            ranking,
+            "Sin datos para graficar riesgo.",
+            "0.0");
+    }
+
+    private static void ConstruirGraficoSeguridadTrazabilidad(
+        IContainer container,
+        IReadOnlyList<SeguridadTrazaIntentoItem> intentos,
+        IReadOnlyList<SeguridadTrazaAuditoriaItem> auditorias)
+    {
+        var exitosos = intentos.Count(x => x.Exitoso);
+        var fallidos = intentos.Count - exitosos;
+
+        var datosAcceso = new List<(string Etiqueta, double Valor, Color Color)>
+        {
+            ("Accesos exitosos", exitosos, Colors.Green.Darken2),
+            ("Accesos fallidos", fallidos, Colors.Red.Darken2)
+        };
+
+        var datosAuditoria = auditorias
+            .GroupBy(x => x.Operacion)
+            .Select(g => (Etiqueta: g.Key, Valor: (double)g.Count(), Color: Colors.Blue.Darken2))
+            .OrderByDescending(x => x.Valor)
+            .Take(8)
+            .ToList();
+
+        container.Column(column =>
+        {
+            column.Spacing(14);
+
+            column.Item().Element(c => ConstruirGraficoBarras(
+                c,
+                "Intentos de acceso por resultado",
+                datosAcceso,
+                "Sin intentos de acceso para graficar.",
+                "0"));
+
+            column.Item().Element(c => ConstruirGraficoBarras(
+                c,
+                "Eventos de auditoría por operación",
+                datosAuditoria,
+                "Sin eventos de auditoría para graficar.",
+                "0"));
+        });
     }
 
     private static string RecortarTexto(string valor, int maximo)
