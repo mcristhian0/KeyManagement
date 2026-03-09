@@ -1,0 +1,221 @@
+@{
+    ViewData["Title"] = "Cumplimiento de Devoluciones";
+    ViewData["HideTopSubtitle"] = true;
+    ViewData["HideTopHeader"] = true;
+}
+
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h2 class="fw-bold" style="color:#0f172a; font-size:1.4rem; margin-bottom:2px;">
+            <i class="bi bi-clipboard2-check me-2" style="color:#0369a1;"></i>Cumplimiento de Devoluciones (SLA)
+        </h2>
+        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Controla puntualidad, retrasos y riesgo de incumplimiento por devolucion de llaves.</p>
+    </div>
+    <a asp-controller="Reportes" asp-action="Index" class="btn px-4 py-2" style="background:#f1f5f9; color:#64748b; border-radius:12px; border:none; font-weight:600;">
+        <i class="bi bi-arrow-left me-1"></i> Volver a Reportes
+    </a>
+</div>
+
+<div class="ui-card mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="card-title mb-0">Filtros</h3>
+        <span id="slaTotal" style="color:#94a3b8; font-size:0.85rem;">0 registro(s)</span>
+    </div>
+
+    <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label" style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Desde</label>
+            <input type="date" id="slaDesde" class="form-control" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Hasta</label>
+            <input type="date" id="slaHasta" class="form-control" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Ambiente</label>
+            <select id="slaAmbiente" class="form-select" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
+                <option value="">Todos</option>
+                @foreach (var item in (Microsoft.AspNetCore.Mvc.Rendering.SelectList)ViewData["Ambientes"]!)
+                {
+                    <option value="@item.Value">@item.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button class="btn filter-btn filter-btn-primary" onclick="cargarCumplimiento()">Filtrar</button>
+            <button class="btn filter-btn filter-btn-report-secondary" onclick="exportarCumplimientoPdf()">
+                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-2"><div class="status-badge" style="background:#e0f2fe; color:#0c4a6e; width:100%; text-align:center;">Evaluados: <span id="slaEvaluados">0</span></div></div>
+    <div class="col-md-2"><div class="status-badge" style="background:#dcfce7; color:#166534; width:100%; text-align:center;">A tiempo: <span id="slaATiempo">0</span></div></div>
+    <div class="col-md-2"><div class="status-badge" style="background:#fee2e2; color:#991b1b; width:100%; text-align:center;">Tarde: <span id="slaTarde">0</span></div></div>
+    <div class="col-md-2"><div class="status-badge" style="background:#fef3c7; color:#92400e; width:100%; text-align:center;">Vencidos: <span id="slaVencidos">0</span></div></div>
+    <div class="col-md-2"><div class="status-badge" style="background:#dbeafe; color:#1e40af; width:100%; text-align:center;">Cumplimiento: <span id="slaPct">0%</span></div></div>
+    <div class="col-md-2"><div class="status-badge" style="background:#f1f5f9; color:#475569; width:100%; text-align:center;">Retraso prom: <span id="slaRetraso">0 h</span></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="ui-card h-100">
+            <h3 class="card-title mb-3">Distribucion de cumplimiento</h3>
+            <canvas id="chartSla" height="240"></canvas>
+            <hr style="border-color:#e2e8f0;">
+            <h6 class="fw-semibold" style="color:#334155;">Top incumplidores</h6>
+            <ul id="slaTopIncumplidores" class="mb-0" style="padding-left:1rem; color:#64748b;"></ul>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="ui-card h-100">
+            <h3 class="card-title mb-3">Detalle de prestamos evaluados</h3>
+            <div class="table-responsive">
+                <table class="table table-borderless mb-0" style="font-size:0.9rem;">
+                    <thead>
+                        <tr>
+                            <th>Persona</th>
+                            <th>Llave</th>
+                            <th>Prestamo</th>
+                            <th>Esperada</th>
+                            <th>Real</th>
+                            <th>Retraso</th>
+                            <th>Resultado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaSla"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    let chartSla = null;
+
+    function qs(base, params) {
+        const url = new URL(base, window.location.origin);
+        Object.entries(params).forEach(([k, v]) => {
+            if (v !== null && v !== undefined && v !== '') url.searchParams.append(k, v);
+        });
+        return url.pathname + url.search;
+    }
+
+    function fmtDate(value) {
+        if (!value) return '—';
+        return new Date(value).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function badgeResultado(resultado) {
+        const map = {
+            'A tiempo': ['#dcfce7', '#166534'],
+            'En plazo': ['#dbeafe', '#1e40af'],
+            'Devuelto tarde': ['#fee2e2', '#991b1b'],
+            'Vencido sin devolver': ['#fef3c7', '#92400e'],
+            'Sin estimacion': ['#f1f5f9', '#64748b'],
+            'Sin estimación': ['#f1f5f9', '#64748b'],
+            'Sin movimiento': ['#e2e8f0', '#334155']
+        };
+
+        const cfg = map[resultado] || ['#f1f5f9', '#64748b'];
+        return `<span class="status-badge" style="background:${cfg[0]}; color:${cfg[1]};">${resultado}</span>`;
+    }
+
+    function renderChartSla(aTiempo, tarde, vencidos) {
+        if (chartSla) chartSla.destroy();
+
+        chartSla = new Chart(document.getElementById('chartSla'), {
+            type: 'doughnut',
+            data: {
+                labels: ['A tiempo', 'Tarde', 'Vencido sin devolver'],
+                datasets: [{
+                    data: [aTiempo, tarde, vencidos],
+                    backgroundColor: ['#16a34a', '#dc2626', '#d97706'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'bottom' }
+                },
+                cutout: '65%'
+            }
+        });
+    }
+
+    async function cargarCumplimiento() {
+        const url = qs('/Reportes/CumplimientoDevolucionesData', {
+            fechaDesde: document.getElementById('slaDesde').value,
+            fechaHasta: document.getElementById('slaHasta').value,
+            idAmbiente: document.getElementById('slaAmbiente').value
+        });
+
+        const res = await fetch(url);
+        const json = await res.json();
+
+        document.getElementById('slaTotal').textContent = `${json.total} registro(s)`;
+        document.getElementById('slaEvaluados').textContent = json.evaluados;
+        document.getElementById('slaATiempo').textContent = json.aTiempo;
+        document.getElementById('slaTarde').textContent = json.tarde;
+        document.getElementById('slaVencidos').textContent = json.vencidosSinDevolver;
+        document.getElementById('slaPct').textContent = `${json.cumplimientoPct}%`;
+        document.getElementById('slaRetraso').textContent = `${json.retrasoPromedioHoras} h`;
+
+        renderChartSla(json.aTiempo, json.tarde, json.vencidosSinDevolver);
+
+        const top = document.getElementById('slaTopIncumplidores');
+        if (!json.topIncumplidores.length) {
+            top.innerHTML = '<li>Sin incidencias de retraso.</li>';
+        } else {
+            top.innerHTML = json.topIncumplidores
+                .map(x => `<li>${x.persona} <strong>(${x.casos})</strong></li>`)
+                .join('');
+        }
+
+        const tabla = document.getElementById('tablaSla');
+        if (!json.data.length) {
+            tabla.innerHTML = '<tr><td colspan="7" class="text-center py-4" style="color:#94a3b8;">Sin datos para los filtros seleccionados.</td></tr>';
+            return;
+        }
+
+        tabla.innerHTML = json.data.map(item => {
+            const fechaReal = item.fechaReal
+                ? fmtDate(item.fechaReal)
+                : (item.vencidoSinDevolver ? 'Pendiente (vencido)' : 'Pendiente');
+
+            const retraso = item.evaluado
+                ? (item.horasRetraso > 0 ? `${Number(item.horasRetraso).toFixed(1)} h` : '0 h')
+                : '—';
+
+            return `
+                <tr>
+                    <td>${item.persona}</td>
+                    <td>${item.llave}</td>
+                    <td>${fmtDate(item.fechaPrestamo)}</td>
+                    <td>${fmtDate(item.fechaEsperada)}</td>
+                    <td>${fechaReal}</td>
+                    <td>${retraso}</td>
+                    <td>${badgeResultado(item.etiquetaCumplimiento)}</td>
+                </tr>`;
+        }).join('');
+    }
+
+    function exportarCumplimientoPdf() {
+        const url = qs('/Reportes/ExportarCumplimientoDevolucionesPdf', {
+            fechaDesde: document.getElementById('slaDesde').value,
+            fechaHasta: document.getElementById('slaHasta').value,
+            idAmbiente: document.getElementById('slaAmbiente').value
+        });
+
+        window.location.href = url;
+    }
+
+    document.addEventListener('DOMContentLoaded', cargarCumplimiento);
+</script>
+}

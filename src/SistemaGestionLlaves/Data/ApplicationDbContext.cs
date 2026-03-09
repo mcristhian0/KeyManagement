@@ -26,6 +26,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<PersonaAutorizada> PersonasAutorizadas => Set<PersonaAutorizada>();
     public DbSet<Prestamo> Prestamos => Set<Prestamo>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
+    public DbSet<Turno> Turnos => Set<Turno>();
+    public DbSet<ReservaTurno> ReservaTurnos => Set<ReservaTurno>();
     public DbSet<Auditoria> Auditorias => Set<Auditoria>();
     public DbSet<IntentoAcceso> IntentosAcceso => Set<IntentoAcceso>();
     public DbSet<AlertaNotificacion> AlertasNotificaciones => Set<AlertaNotificacion>();
@@ -254,6 +256,50 @@ public class ApplicationDbContext : DbContext
             e.HasOne(r => r.Usuario)
              .WithMany(u => u.Reservas)
              .HasForeignKey(r => r.IdUsuario)
+             .OnDelete(DeleteBehavior.Restrict);
+
+            e.HasMany(r => r.ReservaTurnos)
+             .WithOne(rt => rt.Reserva)
+             .HasForeignKey(rt => rt.IdReserva)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Turno ───────────────────────────────────────────
+        modelBuilder.Entity<Turno>(e =>
+        {
+            e.ToTable("Turno");
+            e.HasKey(t => t.IdTurno);
+            e.Property(t => t.IdTurno).HasColumnName("id_turno").UseIdentityByDefaultColumn();
+            e.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(80).IsRequired();
+            e.Property(t => t.HoraInicio).HasColumnName("hora_inicio").HasColumnType("time");
+            e.Property(t => t.HoraFin).HasColumnName("hora_fin").HasColumnType("time");
+            e.Property(t => t.Orden).HasColumnName("orden").HasDefaultValue(0);
+            e.Property(t => t.EsJornadaCompleta).HasColumnName("es_jornada_completa").HasDefaultValue(false);
+            e.Property(t => t.Estado).HasColumnName("estado").HasMaxLength(1).IsRequired().HasDefaultValue("A");
+            e.HasIndex(t => t.Nombre).IsUnique().HasDatabaseName("UQ_Turno_Nombre");
+            e.HasIndex(t => t.Estado).HasDatabaseName("IX_Turno_Estado");
+        });
+
+        // ── ReservaTurno ────────────────────────────────────
+        modelBuilder.Entity<ReservaTurno>(e =>
+        {
+            e.ToTable("ReservaTurno");
+            e.HasKey(rt => rt.IdReservaTurno);
+            e.Property(rt => rt.IdReservaTurno).HasColumnName("id_reserva_turno").UseIdentityByDefaultColumn();
+            e.Property(rt => rt.IdReserva).HasColumnName("id_reserva");
+            e.Property(rt => rt.Fecha).HasColumnName("fecha");
+            e.Property(rt => rt.IdTurno).HasColumnName("id_turno");
+
+            e.HasIndex(rt => new { rt.IdReserva, rt.Fecha, rt.IdTurno })
+             .IsUnique()
+             .HasDatabaseName("UQ_ReservaTurno_ReservaFechaTurno");
+
+            e.HasIndex(rt => new { rt.Fecha, rt.IdTurno })
+             .HasDatabaseName("IX_ReservaTurno_FechaTurno");
+
+            e.HasOne(rt => rt.Turno)
+             .WithMany(t => t.ReservaTurnos)
+             .HasForeignKey(rt => rt.IdTurno)
              .OnDelete(DeleteBehavior.Restrict);
         });
 

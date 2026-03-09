@@ -1,10 +1,13 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 
 namespace SistemaGestionLlaves.Controllers
 {
+    [Authorize(Roles = AppRoles.Admin)]
     public class PersonaController : Controller
     {
         private readonly ApplicationDbContext _context;
@@ -19,8 +22,9 @@ namespace SistemaGestionLlaves.Controllers
         // ==========================
         public async Task<IActionResult> Index(string buscar)
         {
-            var personas = from p in _context.Personas
-                           select p;
+            var personas = _context.Personas
+                .AsNoTracking()
+                .AsQueryable();
 
             if (!string.IsNullOrEmpty(buscar))
             {
@@ -30,7 +34,12 @@ namespace SistemaGestionLlaves.Controllers
                     p.Ci.Contains(buscar));
             }
 
-            return View(await personas.ToListAsync());
+            ViewData["Buscar"] = buscar;
+
+            return View(await personas
+                .OrderBy(p => p.Apellidos)
+                .ThenBy(p => p.Nombres)
+                .ToListAsync());
         }
 
         // ==========================
@@ -115,35 +124,74 @@ namespace SistemaGestionLlaves.Controllers
         }
 
         // ==========================
-        // ELIMINAR (GET)
+        // CAMBIAR ESTADO (POST)
         // ==========================
-        public async Task<IActionResult> Delete(int? id)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CambiarEstado(int id)
         {
-            if (id == null) return NotFound();
+            var (exito, mensaje) = await ToggleEstadoPersonaAsync(id);
 
-            var persona = await _context.Personas
-                .FirstOrDefaultAsync(m => m.IdPersona == id);
+            TempData[exito ? "Success" : "Error"] = mensaje;
+            return RedirectToAction(nameof(Index));
+        }
 
-            if (persona == null) return NotFound();
-
-            return View(persona);
+        // ==========================
+        // ELIMINAR (GET)
+        // La eliminación física está deshabilitada por regla de negocio.
+        // ==========================
+        public IActionResult Delete(int? id)
+        {
+            TempData["Error"] = "La eliminación de personas está deshabilitada. Use activar/inactivar.";
+            return RedirectToAction(nameof(Index));
         }
 
         // ==========================
         // ELIMINAR (POST)
+        // Mantiene compatibilidad con rutas previas: ahora solo cambia estado.
         // ==========================
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var persona = await _context.Personas.FindAsync(id);
-            if (persona != null)
+            var (exito, mensaje) = await ToggleEstadoPersonaAsync(id);
+
+            TempData[exito ? "Success" : "Error"] = mensaje;
+            return RedirectToAction(nameof(Index));
+        }
+
+        private async Task<(bool Exito, string Mensaje)> ToggleEstadoPersonaAsync(int idPersona)
+        {
+            var persona = await _context.Personas.FindAsync(idPersona);
+            if (persona == null)
             {
-                _context.Personas.Remove(persona);
-                await _context.SaveChangesAsync();
+                return (false, "La persona no existe o fue eliminada por otro proceso.");
             }
 
-            return RedirectToAction(nameof(Index));
+            if (persona.Estado == "I")
+            {
+                persona.Estado = "A";
+                await _context.SaveChangesAsync();
+                return (true, $"Persona '{persona.NombreCompleto}' activada.");
+            }
+
+            var tienePrestamoActivo = await _context.Prestamos
+                .AsNoTracking()
+                .AnyAsync(p => p.IdPersona == idPersona && p.Estado == "A");
+
+            var tieneReservaPendiente = await _context.Reservas
+                .AsNoTracking()
+                .AnyAsync(r => r.IdPersona == idPersona && (r.Estado == "P" || r.Estado == "C"));
+
+            if (tienePrestamoActivo || tieneReservaPendiente)
+            {
+                return (false, "No se puede inactivar: la persona tiene préstamos activos o reservas pendientes.");
+            }
+
+            persona.Estado = "I";
+            await _context.SaveChangesAsync();
+
+            return (true, $"Persona '{persona.NombreCompleto}' inactivada.");
         }
     }
 }

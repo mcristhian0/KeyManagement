@@ -40,19 +40,25 @@
             </select>
         </div>
         <div class="col-md-2 d-flex gap-2">
-            <button class="btn px-4 py-2" onclick="cargarTopPersonas()" style="background:#0369a1; color:white; border-radius:12px; border:none; font-weight:600;">Generar</button>
-            <button class="btn px-4 py-2" onclick="exportarTopPersonasPdf()" style="background:#f1f5f9; color:#334155; border-radius:12px; border:none; font-weight:600;">
-                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            <button id="btnGenerarTopPersonas" class="btn filter-btn filter-btn-primary" onclick="cargarTopPersonas()">Generar</button>
+            <button class="btn filter-btn filter-btn-report-secondary" onclick="exportarTopPersonasPdf()">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
             </button>
         </div>
     </div>
 
-    <div class="row g-4 align-items-center">
+    <div class="row g-4 align-items-start">
         <div class="col-lg-8">
-            <canvas id="topPersonasChart" height="120"></canvas>
+            <div class="top-personas-chart-shell">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+                    <span class="top-personas-chart-caption">Comparativo por tipo de solicitud</span>
+                    <span id="topPersonasInsight" class="top-personas-chart-chip">Sin datos</span>
+                </div>
+                <div id="topPersonasChart"></div>
+            </div>
         </div>
         <div class="col-lg-4">
-            <div class="table-responsive">
+            <div class="table-responsive top-personas-table-wrap">
                 <table class="table table-borderless mb-0">
                     <thead>
                         <tr>
@@ -68,9 +74,9 @@
 </div>
 
 @section Scripts {
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
-    let topChart;
+    let topChart = null;
 
     function qs(base, params) {
         const url = new URL(base, window.location.origin);
@@ -80,64 +86,247 @@
         return url.pathname + url.search;
     }
 
-    async function cargarTopPersonas() {
-        const url = qs('/Reportes/TopPersonasData', {
-            fechaDesde: document.getElementById('tDesde').value,
-            fechaHasta: document.getElementById('tHasta').value,
-            top: document.getElementById('tTop').value
-        });
+    function mostrarErrorCargaTop(mensaje) {
+        if (typeof notify === 'function') {
+            notify(mensaje, false);
+        }
+    }
 
-        const res = await fetch(url);
-        const json = await res.json();
-        const labels = json.data.map(x => x.nombre);
-        const prestamos = json.data.map(x => x.prestamos);
-        const reservas = json.data.map(x => x.reservas);
+    function abreviarEtiqueta(valor, maximo = 28) {
+        if (!valor) return '—';
+        return valor.length > maximo ? `${valor.slice(0, maximo - 1)}…` : valor;
+    }
 
-        document.getElementById('topTotal').textContent = `${json.totalSolicitudes} solicitudes`;
-        document.getElementById('tablaTopPersonas').innerHTML = json.data.map(x => `
+    function actualizarResumenTop(data, totalSolicitudes) {
+        const total = Number(totalSolicitudes) || 0;
+        document.getElementById('topTotal').textContent = `${total.toLocaleString('es-BO')} solicitudes`;
+
+        const insight = document.getElementById('topPersonasInsight');
+        if (!data.length) {
+            insight.textContent = 'Sin registros para el periodo seleccionado';
+            return;
+        }
+
+        const lider = data[0];
+        insight.textContent = `${abreviarEtiqueta(lider.nombre, 26)} lidera con ${lider.total} solicitudes`;
+    }
+
+    function renderTablaTop(data) {
+        const tabla = document.getElementById('tablaTopPersonas');
+
+        if (!data.length) {
+            tabla.innerHTML = `
+                <tr>
+                    <td colspan="2" class="text-center py-4" style="color:#94a3b8;">
+                        No hay datos para los filtros actuales.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tabla.innerHTML = data.map(x => `
             <tr>
                 <td>${x.nombre}</td>
                 <td><span class="fw-semibold" style="color:#0f172a;">${x.total}</span></td>
             </tr>
         `).join('');
+    }
 
-        const ctx = document.getElementById('topPersonasChart');
-        if (topChart) topChart.destroy();
+    function renderTopChart(data) {
+        const contenedor = document.getElementById('topPersonasChart');
+        if (topChart) {
+            topChart.destroy();
+            topChart = null;
+        }
 
-        topChart = new Chart(ctx, {
-            type: 'bar',
-            data: {
-                labels,
-                datasets: [
-                    {
-                        label: 'Préstamos',
-                        data: prestamos,
-                        backgroundColor: '#0369a1',
-                        borderRadius: 8,
-                        maxBarThickness: 28
-                    },
-                    {
-                        label: 'Reservas',
-                        data: reservas,
-                        backgroundColor: '#38bdf8',
-                        borderRadius: 8,
-                        maxBarThickness: 28
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                plugins: {
-                    legend: { position: 'top' }
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const axisColor = isDark ? '#94a3b8' : '#64748b';
+        const gridColor = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(100,116,139,0.16)';
+
+        const categorias = data.map(x => x.nombre);
+        const prestamos = data.map(x => Number(x.prestamos) || 0);
+        const reservas = data.map(x => Number(x.reservas) || 0);
+        const tieneDatos = data.length > 0;
+
+        const opciones = {
+            chart: {
+                type: 'bar',
+                height: 420,
+                stacked: true,
+                toolbar: { show: false },
+                animations: {
+                    enabled: true,
+                    easing: 'easeinout',
+                    speed: 500
                 },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: { precision: 0 }
+                fontFamily: 'Nunito, Segoe UI, sans-serif',
+                foreColor: axisColor
+            },
+            series: tieneDatos
+                ? [
+                    { name: 'Préstamos', data: prestamos },
+                    { name: 'Reservas', data: reservas }
+                ]
+                : [],
+            colors: ['#0369a1', '#38bdf8'],
+            fill: {
+                type: 'gradient',
+                gradient: {
+                    shade: isDark ? 'dark' : 'light',
+                    type: 'horizontal',
+                    shadeIntensity: 0.25,
+                    gradientToColors: ['#0ea5e9', '#7dd3fc'],
+                    opacityFrom: 0.95,
+                    opacityTo: 0.78,
+                    stops: [0, 100]
+                }
+            },
+            plotOptions: {
+                bar: {
+                    horizontal: true,
+                    barHeight: '58%',
+                    borderRadius: 7,
+                    dataLabels: {
+                        total: {
+                            enabled: true,
+                            formatter: (_, opts) => {
+                                const i = opts.dataPointIndex;
+                                return `${(prestamos[i] || 0) + (reservas[i] || 0)}`;
+                            },
+                            style: {
+                                fontWeight: 700,
+                                color: axisColor
+                            }
+                        }
                     }
                 }
+            },
+            dataLabels: {
+                enabled: false
+            },
+            stroke: {
+                width: 1,
+                colors: ['rgba(255,255,255,0.35)']
+            },
+            legend: {
+                position: 'top',
+                horizontalAlign: 'right',
+                markers: {
+                    radius: 12
+                },
+                fontWeight: 600,
+                labels: {
+                    colors: axisColor
+                }
+            },
+            grid: {
+                borderColor: gridColor,
+                strokeDashArray: 3,
+                xaxis: {
+                    lines: { show: true }
+                },
+                yaxis: {
+                    lines: { show: false }
+                },
+                padding: {
+                    left: 6,
+                    right: 8,
+                    bottom: 8
+                }
+            },
+            xaxis: {
+                categories: categorias,
+                tickAmount: 6,
+                labels: {
+                    formatter: (valor) => Number(valor || 0).toLocaleString('es-BO'),
+                    style: {
+                        colors: axisColor,
+                        fontSize: '12px'
+                    }
+                },
+                axisBorder: {
+                    show: false
+                },
+                axisTicks: {
+                    show: false
+                }
+            },
+            yaxis: {
+                labels: {
+                    maxWidth: 180,
+                    style: {
+                        colors: axisColor,
+                        fontSize: '12px'
+                    },
+                    formatter: (valor) => abreviarEtiqueta(valor, 24)
+                }
+            },
+            tooltip: {
+                theme: isDark ? 'dark' : 'light',
+                shared: true,
+                intersect: false,
+                y: {
+                    formatter: (valor) => `${valor} solicitud(es)`
+                }
+            },
+            noData: {
+                text: 'Sin datos para el periodo seleccionado',
+                align: 'center',
+                verticalAlign: 'middle',
+                style: {
+                    color: axisColor,
+                    fontSize: '13px',
+                    fontWeight: 600
+                }
             }
+        };
+
+        topChart = new ApexCharts(contenedor, opciones);
+        topChart.render();
+    }
+
+    async function cargarTopPersonas() {
+        const fechaDesde = document.getElementById('tDesde').value;
+        const fechaHasta = document.getElementById('tHasta').value;
+        const top = document.getElementById('tTop').value;
+
+        if (fechaDesde && fechaHasta && fechaDesde > fechaHasta) {
+            mostrarErrorCargaTop('El rango de fechas es invalido: "Desde" no puede ser mayor que "Hasta".');
+            return;
+        }
+
+        const btn = document.getElementById('btnGenerarTopPersonas');
+        const textoOriginal = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Generando...';
+
+        const url = qs('/Reportes/TopPersonasData', {
+            fechaDesde,
+            fechaHasta,
+            top
         });
+
+        try {
+            const res = await fetch(url);
+            if (!res.ok) {
+                throw new Error('Error al obtener datos de Top Personas');
+            }
+
+            const json = await res.json();
+            const datos = Array.isArray(json.data) ? json.data : [];
+
+            actualizarResumenTop(datos, json.totalSolicitudes ?? 0);
+            renderTablaTop(datos);
+            renderTopChart(datos);
+        } catch (error) {
+            renderTablaTop([]);
+            actualizarResumenTop([], 0);
+            renderTopChart([]);
+            mostrarErrorCargaTop('No se pudo cargar el ranking de personas. Intenta nuevamente.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = textoOriginal;
+        }
     }
 
     function exportarTopPersonasPdf() {

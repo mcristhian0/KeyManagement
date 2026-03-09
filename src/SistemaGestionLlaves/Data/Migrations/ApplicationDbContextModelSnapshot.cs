@@ -514,6 +514,41 @@ namespace SistemaGestionLlaves.Data.Migrations
                     b.ToTable("Reserva", (string)null);
                 });
 
+            modelBuilder.Entity("SistemaGestionLlaves.Models.ReservaTurno", b =>
+                {
+                    b.Property<int>("IdReservaTurno")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_reserva_turno");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("IdReservaTurno"));
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<int>("IdReserva")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_reserva");
+
+                    b.Property<int>("IdTurno")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_turno");
+
+                    b.HasKey("IdReservaTurno");
+
+                    b.HasIndex("IdTurno");
+
+                    b.HasIndex("Fecha", "IdTurno")
+                        .HasDatabaseName("IX_ReservaTurno_FechaTurno");
+
+                    b.HasIndex("IdReserva", "Fecha", "IdTurno")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_ReservaTurno_ReservaFechaTurno");
+
+                    b.ToTable("ReservaTurno", (string)null);
+                });
+
             modelBuilder.Entity("SistemaGestionLlaves.Models.Rol", b =>
                 {
                     b.Property<int>("IdRol")
@@ -536,7 +571,7 @@ namespace SistemaGestionLlaves.Data.Migrations
                         .HasDefaultValue("A")
                         .HasColumnName("estado");
 
-                    b.Property<string>("Nombre")
+                    b.Property<string>("NombreRol")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -544,7 +579,7 @@ namespace SistemaGestionLlaves.Data.Migrations
 
                     b.HasKey("IdRol");
 
-                    b.HasIndex("Nombre")
+                    b.HasIndex("NombreRol")
                         .IsUnique()
                         .HasDatabaseName("UQ_Rol_Nombre");
 
@@ -590,6 +625,61 @@ namespace SistemaGestionLlaves.Data.Migrations
                         .HasDatabaseName("UQ_TipoAmbiente_Nombre");
 
                     b.ToTable("TipoAmbiente", (string)null);
+                });
+
+            modelBuilder.Entity("SistemaGestionLlaves.Models.Turno", b =>
+                {
+                    b.Property<int>("IdTurno")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_turno");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("IdTurno"));
+
+                    b.Property<bool>("EsJornadaCompleta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("es_jornada_completa");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)")
+                        .HasDefaultValue("A")
+                        .HasColumnName("estado");
+
+                    b.Property<TimeOnly>("HoraFin")
+                        .HasColumnType("time")
+                        .HasColumnName("hora_fin");
+
+                    b.Property<TimeOnly>("HoraInicio")
+                        .HasColumnType("time")
+                        .HasColumnName("hora_inicio");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Orden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("orden");
+
+                    b.HasKey("IdTurno");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("IX_Turno_Estado");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Turno_Nombre");
+
+                    b.ToTable("Turno", (string)null);
                 });
 
             modelBuilder.Entity("SistemaGestionLlaves.Models.Usuario", b =>
@@ -772,6 +862,25 @@ namespace SistemaGestionLlaves.Data.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("SistemaGestionLlaves.Models.ReservaTurno", b =>
+                {
+                    b.HasOne("SistemaGestionLlaves.Models.Reserva", "Reserva")
+                        .WithMany("ReservaTurnos")
+                        .HasForeignKey("IdReserva")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SistemaGestionLlaves.Models.Turno", "Turno")
+                        .WithMany("ReservaTurnos")
+                        .HasForeignKey("IdTurno")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reserva");
+
+                    b.Navigation("Turno");
+                });
+
             modelBuilder.Entity("SistemaGestionLlaves.Models.RolPermiso", b =>
                 {
                     b.HasOne("SistemaGestionLlaves.Models.Permiso", "Permiso")
@@ -847,6 +956,11 @@ namespace SistemaGestionLlaves.Data.Migrations
                     b.Navigation("Alertas");
                 });
 
+            modelBuilder.Entity("SistemaGestionLlaves.Models.Reserva", b =>
+                {
+                    b.Navigation("ReservaTurnos");
+                });
+
             modelBuilder.Entity("SistemaGestionLlaves.Models.Rol", b =>
                 {
                     b.Navigation("RolPermisos");
@@ -857,6 +971,11 @@ namespace SistemaGestionLlaves.Data.Migrations
             modelBuilder.Entity("SistemaGestionLlaves.Models.TipoAmbiente", b =>
                 {
                     b.Navigation("Ambientes");
+                });
+
+            modelBuilder.Entity("SistemaGestionLlaves.Models.Turno", b =>
+                {
+                    b.Navigation("ReservaTurnos");
                 });
 
             modelBuilder.Entity("SistemaGestionLlaves.Models.Usuario", b =>

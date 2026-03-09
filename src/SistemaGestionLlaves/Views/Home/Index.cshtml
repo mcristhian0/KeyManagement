@@ -1,12 +1,12 @@
+@model SistemaGestionLlaves.Models.HomeDashboardViewModel
+
 @{
     ViewData["Title"] = "Dashboard";
 }
 
 <div class="row g-4 mb-4">
-    <!-- Resumen Principal -->
     <div class="col-lg-8">
         <div class="row g-4 mb-4">
-            <!-- Tarjeta 1 (Azul oscuro / Teal simulando la tarjeta de crédito) -->
             <div class="col-md-6">
                 <div class="ui-card bg-teal-card d-flex flex-column justify-content-between">
                     <div>
@@ -20,20 +20,19 @@
                     <div class="d-flex justify-content-between align-items-end mt-4">
                         <div>
                             <small class="opacity-75 d-block">Total Llaves Registradas</small>
-                            <span class="fs-3 fw-bold">1,248</span>
+                            <span class="fs-3 fw-bold">@Model.TotalLlaves.ToString("N0")</span>
                         </div>
                         <i class="bi bi-key-fill fs-1 opacity-50"></i>
                     </div>
                 </div>
             </div>
 
-            <!-- Tarjeta 2 -->
             <div class="col-md-6">
                 <div class="ui-card text-center d-flex flex-column justify-content-center">
                     <p class="card-title text-muted mb-2">Préstamos Activos</p>
-                    <h2 class="big-number mb-1">45</h2>
-                    <p class="number-subtitle mb-4">Al @DateTime.Now.ToString("dd 'de' MMMM, HH:mm")</p>
-                    
+                    <h2 class="big-number mb-1">@Model.PrestamosActivos</h2>
+                    <p class="number-subtitle mb-4">Al @Model.FechaConsulta.ToString("dd 'de' MMMM, HH:mm")</p>
+
                     <div class="d-flex justify-content-center gap-3 mt-2">
                         <a asp-controller="Prestamos" asp-action="Crear" class="btn btn-light rounded-3 px-4 py-2 border">
                             <i class="bi bi-box-arrow-right d-block mb-1 fs-5"></i>
@@ -48,13 +47,12 @@
             </div>
         </div>
 
-        <!-- Tabla Actividad Reciente -->
-        <div class="ui-card">
+        <div class="ui-card ui-card-auto-height">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h5 class="card-title mb-0">Actividad Reciente</h5>
-                <a href="#" class="text-decoration-none text-muted small">Ver todo <i class="bi bi-chevron-right"></i></a>
+                <a asp-controller="Prestamos" asp-action="Index" class="text-decoration-none text-muted small">Ver todo <i class="bi bi-chevron-right"></i></a>
             </div>
-            
+
             <div class="table-responsive">
                 <table class="table table-borderless align-middle">
                     <thead>
@@ -66,131 +64,136 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-light rounded-3 p-2 text-primary">
-                                        <i class="bi bi-person-circle fs-4"></i>
-                                    </div>
-                                    <div>
-                                        <h6 class="mb-0 fw-semibold">Juan Pérez</h6>
-                                        <small class="text-muted">Docente</small>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">L-302</h6>
-                                <small class="text-muted">Laboratorio Redes</small>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">Hoy, 10:15 AM</h6>
-                            </td>
-                            <td>
-                                <span class="status-badge status-warning">Prestado</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-light rounded-3 p-2 text-success">
-                                        <i class="bi bi-person-circle fs-4"></i>
-                                    </div>
-                                    <div>
-                                        <h6 class="mb-0 fw-semibold">Ana Gómez</h6>
-                                        <small class="text-muted">Administrativo</small>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">A-105</h6>
-                                <small class="text-muted">Aula Común</small>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">Ayer, 18:30 PM</h6>
-                            </td>
-                            <td>
-                                <span class="status-badge status-success">Devuelto</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-light rounded-3 p-2 text-primary">
-                                        <i class="bi bi-person-circle fs-4"></i>
-                                    </div>
-                                    <div>
-                                        <h6 class="mb-0 fw-semibold">Carlos Ruiz</h6>
-                                        <small class="text-muted">Estudiante</small>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">AUD-1</h6>
-                                <small class="text-muted">Auditorio Principal</small>
-                            </td>
-                            <td>
-                                <h6 class="mb-0 fw-semibold">Ayer, 09:20 AM</h6>
-                            </td>
-                            <td>
-                                <span class="status-badge status-warning">Prestado</span>
-                            </td>
-                        </tr>
+                        @if (!Model.ActividadReciente.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center py-4" style="color:#94a3b8;">No hay actividad registrada todavía.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.ActividadReciente)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="bg-light rounded-3 p-2 text-primary">
+                                                <i class="bi bi-person-circle fs-4"></i>
+                                            </div>
+                                            <div>
+                                                <h6 class="mb-0 fw-semibold">@item.Persona</h6>
+                                                <small class="text-muted">@item.UsuarioRegistro</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <h6 class="mb-0 fw-semibold">@item.LlaveCodigo</h6>
+                                        <small class="text-muted">@item.Ambiente</small>
+                                    </td>
+                                    <td>
+                                        <h6 class="mb-0 fw-semibold">@item.FechaHora.ToString("dd/MM/yyyy HH:mm")</h6>
+                                    </td>
+                                    <td>
+                                        <span class="status-badge" style="background:@item.EstadoBackground; color:@item.EstadoColor;">@item.EstadoTexto</span>
+                                    </td>
+                                </tr>
+                            }
+                        }
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 
-    <!-- Columna Derecha (Estadísticas secundarias) -->
     <div class="col-lg-4">
-        <!-- Gráfico circular (simulado con HTML/CSS) -->
-        <div class="ui-card mb-4 text-center">
+        <div class="ui-card ui-card-auto-height mb-4 text-center">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h5 class="card-title mb-0">Uso de Ambientes</h5>
                 <i class="bi bi-three-dots text-muted"></i>
             </div>
-            
-            <!-- Simulación de Dona Chart -->
-            <div class="position-relative d-inline-block mt-3 mb-4">
-                <svg width="160" height="160" viewBox="0 0 160 160">
-                    <circle cx="80" cy="80" r="70" fill="none" stroke="#f1f5f9" stroke-width="15" />
-                    <circle cx="80" cy="80" r="70" fill="none" stroke="#0369a1" stroke-width="15" stroke-dasharray="330" stroke-dashoffset="80" stroke-linecap="round" transform="rotate(-90 80 80)" />
-                </svg>
+
+            <div class="position-relative d-inline-block mt-3 mb-4" style="width:180px; height:180px;">
+                <canvas id="ambientesUsoChart"></canvas>
                 <div class="position-absolute top-50 start-50 translate-middle text-center">
-                    <h3 class="mb-0 fw-bold">75%</h3>
+                    <h3 class="mb-0 fw-bold">@Model.PorcentajeOcupacion%</h3>
                     <small class="text-muted">Ocupación</small>
                 </div>
             </div>
-            
+
             <div class="bg-light rounded-3 p-3">
-                <small class="text-muted d-block text-uppercase fw-semibold mb-1">Total Ambientes Usados</small>
-                <span class="fs-5 fw-bold text-dark">120 / 160</span>
+                <small class="text-muted d-block text-uppercase fw-semibold mb-1">Total Ambientes en Uso</small>
+                <span class="fs-5 fw-bold text-dark">@Model.AmbientesEnUso / @Model.TotalAmbientesActivos</span>
             </div>
         </div>
-        
-        <!-- Alertas / Notificaciones pendientes -->
-        <div class="ui-card">
-            <h5 class="card-title mb-4">Alertas Pendientes</h5>
-            
-            <div class="d-flex align-items-start gap-3 mb-3 border-bottom pb-3">
-                <div class="bg-danger bg-opacity-10 text-danger rounded-circle p-2">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
-                </div>
-                <div>
-                    <h6 class="mb-1 fw-semibold">Llave no devuelta</h6>
-                    <p class="text-muted small mb-0">La llave L-205 debió devolverse a las 12:00.</p>
-                </div>
-            </div>
-            
-            <div class="d-flex align-items-start gap-3">
-                <div class="bg-warning bg-opacity-10 text-warning rounded-circle p-2">
-                    <i class="bi bi-clock-history"></i>
-                </div>
-                <div>
-                    <h6 class="mb-1 fw-semibold">Reserva próxima</h6>
-                    <p class="text-muted small mb-0">Reserva de Auditorio 2 por confirmar a las 15:00.</p>
-                </div>
-            </div>
+
+        <div class="ui-card ui-card-auto-height">
+            <h5 class="card-title mb-4">Alertas Pendientes (@Model.AlertasPendientes.Count)</h5>
+
+            @if (!Model.AlertasPendientes.Any())
+            {
+                <p class="text-muted small mb-0">No hay alertas pendientes por el momento.</p>
+            }
+            else
+            {
+                @foreach (var alerta in Model.AlertasPendientes)
+                {
+                    <div class="d-flex align-items-start gap-3 mb-3 border-bottom pb-3 dashboard-alert-item">
+                        <div class="rounded-circle p-2" style="background:@alerta.IconBackground; color:@alerta.IconColor;">
+                            <i class="bi @alerta.IconClass"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <h6 class="mb-1 fw-semibold">@alerta.Titulo</h6>
+                                <small class="text-muted">@alerta.FechaTexto</small>
+                            </div>
+                            <p class="text-muted small mb-0">@alerta.Mensaje</p>
+                        </div>
+                    </div>
+                }
+            }
         </div>
     </div>
 </div>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const totalAmbientes = @Model.TotalAmbientesActivos;
+    const ambientesEnUso = @Model.AmbientesEnUso;
+    const ambientesDisponibles = @Model.AmbientesDisponibles;
+
+    const chartData = totalAmbientes > 0
+        ? [ambientesEnUso, ambientesDisponibles]
+        : [1];
+
+    const chartLabels = totalAmbientes > 0
+        ? ['En uso', 'Disponibles']
+        : ['Sin datos'];
+
+    const chartColors = totalAmbientes > 0
+        ? ['#0369a1', '#e2e8f0']
+        : ['#e2e8f0'];
+
+    const ctx = document.getElementById('ambientesUsoChart');
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: chartLabels,
+            datasets: [{
+                data: chartData,
+                backgroundColor: chartColors,
+                borderWidth: 0,
+                hoverOffset: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '76%',
+            plugins: {
+                legend: { display: false }
+            }
+        }
+    });
+</script>
+}

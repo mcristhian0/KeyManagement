@@ -1,6 +1,7 @@
 @model SistemaGestionLlaves.Models.Llave
 @{
     ViewData["Title"] = "Nueva Llave";
+    var ambienteSeleccionadoTexto = ViewData["AmbienteSeleccionadoTexto"]?.ToString() ?? string.Empty;
 }
 
 <!-- Header -->
@@ -17,101 +18,231 @@
     </a>
 </div>
 
-<div class="row justify-content-center">
-    <div class="col-lg-7">
-        <div class="ui-card">
-            <h3 class="card-title mb-4">
-                <i class="bi bi-key me-2" style="color:#0369a1;"></i>Datos de la Llave
-            </h3>
+<div class="ui-card" style="max-width:760px;">
+    <h3 class="card-title mb-4">
+        <i class="bi bi-key me-2" style="color:#0369a1;"></i>Datos de la Llave
+    </h3>
 
-            <form asp-action="Create" method="post">
-                @Html.AntiForgeryToken()
-                <div asp-validation-summary="ModelOnly" class="alert mb-4"
-                     style="background:#fee2e2; border:none; border-radius:12px; color:#991b1b; font-size:0.875rem;"></div>
+    <form asp-action="Create" method="post" id="formCrearLlave">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="alert mb-4"
+             style="background:#fee2e2; border:none; border-radius:12px; color:#991b1b; font-size:0.875rem;"></div>
 
-                <!-- Código -->
-                <div class="mb-4">
-                    <label asp-for="Codigo" class="form-label fw-600"
-                           style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                        Código <span class="text-danger">*</span>
-                    </label>
-                    <input asp-for="Codigo" class="form-control"
-                           placeholder="Ej: LLV-101"
-                           style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;" />
-                    <span asp-validation-for="Codigo" class="text-danger small mt-1 d-block"></span>
-                    <small style="color:#94a3b8;">Máximo 30 caracteres. Se guardará en mayúsculas.</small>
-                </div>
-
-                <!-- Ambiente -->
-                <div class="mb-4">
-                    <label asp-for="IdAmbiente" class="form-label fw-600"
-                           style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                        Ambiente <span class="text-danger">*</span>
-                    </label>
-                    <select asp-for="IdAmbiente" asp-items="@((SelectList)ViewData["IdAmbiente"])"
-                            class="form-select"
-                            style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;">
-                        <option value="">-- Selecciona un ambiente --</option>
-                    </select>
-                    <span asp-validation-for="IdAmbiente" class="text-danger small mt-1 d-block"></span>
-                </div>
-
-                <!-- Número de Copias -->
-                <div class="mb-4">
-                    <label asp-for="NumCopias" class="form-label fw-600"
-                           style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                        Número de Copias <span class="text-danger">*</span>
-                    </label>
-                    <input asp-for="NumCopias" type="number" min="1" class="form-control"
-                           style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;" />
-                    <span asp-validation-for="NumCopias" class="text-danger small mt-1 d-block"></span>
-                </div>
-
-                <!-- Llave Maestra -->
-                <div class="mb-4">
-                    <div class="d-flex align-items-center gap-3 p-3"
-                         style="background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0;">
-                        <div class="form-check form-switch mb-0">
-                            <input asp-for="EsMaestra" class="form-check-input" role="switch"
-                                   style="width:2.5rem; height:1.3rem;" />
-                        </div>
-                        <div>
-                            <label asp-for="EsMaestra" class="form-check-label fw-bold" style="color:#0f172a;">
-                                Llave Maestra
-                            </label>
-                            <p class="mb-0 small" style="color:#64748b;">Da acceso a múltiples ambientes</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Observaciones -->
-                <div class="mb-4">
-                    <label asp-for="Observaciones" class="form-label fw-600"
-                           style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                        Observaciones
-                    </label>
-                    <textarea asp-for="Observaciones" class="form-control" rows="3"
-                              placeholder="Información adicional sobre la llave..."
-                              style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc; resize:none;"></textarea>
-                    <span asp-validation-for="Observaciones" class="text-danger small mt-1 d-block"></span>
-                </div>
-
-                <!-- Botones -->
-                <div class="d-flex gap-3 pt-2">
-                    <button type="submit" class="btn px-5 py-2 flex-fill"
-                            style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
-                        <i class="bi bi-check-lg me-2"></i>Guardar Llave
-                    </button>
-                    <a asp-action="Index" class="btn px-4 py-2"
-                       style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
-                        Cancelar
-                    </a>
-                </div>
-            </form>
+        <!-- Código -->
+        <div class="mb-4">
+            <label asp-for="Codigo" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Código <span class="text-danger">*</span>
+            </label>
+            <input asp-for="Codigo" class="form-control"
+                   placeholder="Ej: LLV-101"
+                   style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;" />
+            <span asp-validation-for="Codigo" class="text-danger small mt-1 d-block"></span>
+            <small style="color:#94a3b8;">Máximo 30 caracteres. Se guardará en mayúsculas.</small>
         </div>
-    </div>
+
+        <!-- Ambiente con búsqueda incremental -->
+        <div class="mb-4" id="buscadorAmbienteWrap">
+            <label asp-for="IdAmbiente" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Ambiente <span class="text-danger">*</span>
+            </label>
+            <input type="text" id="buscarAmbiente" class="form-control"
+                   value="@ambienteSeleccionadoTexto"
+                   placeholder="Escriba nombre o código del ambiente..."
+                   autocomplete="off"
+                   style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;" />
+            <input asp-for="IdAmbiente" type="hidden" />
+            <div id="resultadosAmbiente" class="list-group mt-2" style="display:none; max-height:220px; overflow:auto;"></div>
+            <small id="ambienteSeleccionado" style="color:#64748b; display:block; margin-top:6px;">
+                @(string.IsNullOrWhiteSpace(ambienteSeleccionadoTexto)
+                    ? "Escriba al menos 2 caracteres para buscar."
+                    : $"Seleccionado: {ambienteSeleccionadoTexto}")
+            </small>
+            <span asp-validation-for="IdAmbiente" class="text-danger small mt-1 d-block"></span>
+        </div>
+
+        <!-- Número de Copias -->
+        <div class="mb-4">
+            <label asp-for="NumCopias" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Número de Copias <span class="text-danger">*</span>
+            </label>
+            <input asp-for="NumCopias" type="number" min="1" class="form-control"
+                   style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc;" />
+            <span asp-validation-for="NumCopias" class="text-danger small mt-1 d-block"></span>
+        </div>
+
+        <!-- Llave Maestra -->
+        <div class="mb-4">
+            <div class="d-flex align-items-center gap-3 p-3"
+                 style="background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0;">
+                <div class="form-check form-switch mb-0">
+                    <input asp-for="EsMaestra" class="form-check-input" role="switch"
+                           style="width:2.5rem; height:1.3rem;" />
+                </div>
+                <div>
+                    <label asp-for="EsMaestra" class="form-check-label fw-bold" style="color:#0f172a;">
+                        Llave Maestra
+                    </label>
+                    <p class="mb-0 small" style="color:#64748b;">Da acceso a múltiples ambientes</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Observaciones opcionales con switch -->
+        <div class="mb-4">
+            <div class="form-check form-switch d-flex align-items-center gap-2 mb-2">
+                <input class="form-check-input" type="checkbox" id="toggleObservaciones" style="width:2.4rem; height:1.2rem;">
+                <label class="form-check-label fw-600" for="toggleObservaciones"
+                       style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                    Agregar observaciones
+                </label>
+            </div>
+
+            <div id="bloqueObservaciones" style="display:none;">
+                <label asp-for="Observaciones" class="form-label fw-600"
+                       style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                    Observaciones
+                </label>
+                <textarea asp-for="Observaciones" class="form-control" rows="3"
+                          placeholder="Información adicional sobre la llave..."
+                          style="border-color:#e2e8f0; border-radius:12px; padding:12px 16px; background:#f8fafc; resize:none;"></textarea>
+                <span asp-validation-for="Observaciones" class="text-danger small mt-1 d-block"></span>
+            </div>
+        </div>
+
+        <!-- Botones -->
+        <div class="d-flex gap-3 pt-2">
+            <button type="submit" class="btn px-5 py-2 flex-fill"
+                    style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
+                <i class="bi bi-check-lg me-2"></i>Guardar Llave
+            </button>
+            <a asp-action="Index" class="btn px-4 py-2"
+               style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+                Cancelar
+            </a>
+        </div>
+    </form>
 </div>
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+<script>
+(() => {
+    'use strict';
+
+    const wrap = document.getElementById('buscadorAmbienteWrap');
+    const input = document.getElementById('buscarAmbiente');
+    const hidden = document.getElementById('IdAmbiente');
+    const list = document.getElementById('resultadosAmbiente');
+    const selected = document.getElementById('ambienteSeleccionado');
+
+    const toggleObservaciones = document.getElementById('toggleObservaciones');
+    const bloqueObservaciones = document.getElementById('bloqueObservaciones');
+    const observaciones = document.getElementById('Observaciones');
+    const form = document.getElementById('formCrearLlave');
+
+    if (!wrap || !input || !hidden || !list || !selected || !toggleObservaciones || !bloqueObservaciones || !observaciones || !form) {
+        return;
+    }
+
+    const textoInicial = 'Escriba al menos 2 caracteres para buscar.';
+
+    const debounce = (fn, waitMs) => {
+        let timeoutId;
+        return (...args) => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => fn(...args), waitMs);
+        };
+    };
+
+    const limpiarResultados = () => {
+        list.innerHTML = '';
+        list.style.display = 'none';
+    };
+
+    const buscar = debounce(async () => {
+        const term = input.value.trim();
+
+        hidden.value = '';
+        selected.textContent = textoInicial;
+
+        if (term.length < 2) {
+            limpiarResultados();
+            return;
+        }
+
+        try {
+            const res = await fetch(`/LlavesView/BuscarAmbientes?q=${encodeURIComponent(term)}`);
+            if (!res.ok) {
+                throw new Error();
+            }
+
+            const data = await res.json();
+
+            if (!data || data.length === 0) {
+                list.innerHTML = '<div class="list-group-item" style="color:#94a3b8;">Sin resultados</div>';
+                list.style.display = 'block';
+                return;
+            }
+
+            list.innerHTML = data.map(item => `
+                <button type="button" class="list-group-item list-group-item-action"
+                        data-id="${item.id}" data-texto="${item.texto}">
+                    ${item.texto}
+                </button>
+            `).join('');
+
+            list.style.display = 'block';
+        } catch {
+            list.innerHTML = '<div class="list-group-item" style="color:#991b1b;">Error al buscar ambientes</div>';
+            list.style.display = 'block';
+        }
+    }, 220);
+
+    input.addEventListener('input', buscar);
+
+    list.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-id]');
+        if (!button) {
+            return;
+        }
+
+        hidden.value = button.dataset.id;
+        input.value = button.dataset.texto;
+        selected.textContent = `Seleccionado: ${button.dataset.texto}`;
+        limpiarResultados();
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!wrap.contains(event.target)) {
+            limpiarResultados();
+        }
+    });
+
+    const syncObservaciones = () => {
+        const habilitado = toggleObservaciones.checked;
+        bloqueObservaciones.style.display = habilitado ? '' : 'none';
+
+        if (!habilitado) {
+            observaciones.value = '';
+        }
+    };
+
+    if (observaciones.value.trim().length > 0) {
+        toggleObservaciones.checked = true;
+    }
+
+    toggleObservaciones.addEventListener('change', syncObservaciones);
+
+    form.addEventListener('submit', () => {
+        if (!toggleObservaciones.checked) {
+            observaciones.value = '';
+        }
+    });
+
+    syncObservaciones();
+})();
+</script>
 }

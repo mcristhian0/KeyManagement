@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace SistemaGestionLlaves.Models;
 
 /// <summary>
-/// Rol de usuario (Administrador, Operador, Consultor)
+/// Rol de usuario (Admin, Operador, Supervisor)
 /// </summary>
 public class Rol
 {

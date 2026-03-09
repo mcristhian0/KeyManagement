@@ -2,59 +2,241 @@
 
 @{
     ViewData["Title"] = "Personas";
+    var buscar = ViewData["Buscar"]?.ToString() ?? string.Empty;
 }
 
-<h2 class="mb-4">Listado de Personas</h2>
-
-<div class="row mb-3">
-    <div class="col-md-6">
-        <form method="get">
-            <div class="input-group">
-                <input type="text" name="buscar" class="form-control" placeholder="Buscar por nombre, apellido o CI..." />
-                <button type="submit" class="btn btn-primary">Buscar</button>
-            </div>
-        </form>
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h2 class="fw-bold" style="color:#0f172a; font-size:1.4rem; margin-bottom:2px;">
+            <i class="bi bi-people me-2" style="color:#0369a1;"></i>Gestión de Personas
+        </h2>
+        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Administra personas registradas en el sistema.</p>
     </div>
-    <div class="col-md-6 text-end">
-        <a asp-action="Create" class="btn btn-success">Nueva Persona</a>
-    </div>
+    <a asp-action="Create" class="btn d-flex align-items-center gap-2 px-4 py-2"
+       style="background:#0369a1; border-color:#0369a1; color:white; border-radius:12px; font-weight:600;">
+        <i class="bi bi-plus-lg"></i> Nueva Persona
+    </a>
 </div>
 
-<table class="table table-striped table-hover">
-    <thead class="table-dark">
-        <tr>
-            <th>Nombre Completo</th>
-            <th>CI</th>
-            <th>Correo</th>
-            <th>Celular</th>
-            <th>Estado</th>
-            <th style="width: 180px;">Acciones</th>
-        </tr>
-    </thead>
-    <tbody>
-@foreach (var item in Model)
-{
-        <tr>
-            <td>@item.NombreCompleto</td>
-            <td>@item.Ci</td>
-            <td>@item.Correo</td>
-            <td>@item.Celular</td>
-            <td>
-                @if (item.Estado == "A")
-                {
-                    <span class="badge bg-success">Activo</span>
+<div class="ui-card">
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-md-8">
+            <div class="d-flex gap-2">
+                <input type="text" id="buscarPersonaInput" value="@buscar" class="form-control"
+                       placeholder="Buscar por nombre, apellido o CI..."
+                       autocomplete="off"
+                       style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+                <button type="button" id="limpiarBusquedaPersona" class="btn filter-btn filter-btn-secondary"
+                    style="visibility:@(string.IsNullOrWhiteSpace(buscar) ? "hidden" : "visible");">
+                    Limpiar
+                </button>
+            </div>
+            <div id="personaSearchError" style="color:#991b1b; font-size:0.8rem; margin-top:6px; display:none;"></div>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <span id="contadorPersonas" style="color:#94a3b8; font-size:0.85rem;">@Model.Count() persona(s)</span>
+        </div>
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="text-center py-5" style="color:#94a3b8;">
+            <i class="bi bi-person-x" style="font-size:3rem; display:block; margin-bottom:12px;"></i>
+            <p class="mb-0">No hay personas registradas.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive" id="personaTablaWrapper">
+            <table class="table table-borderless mb-0">
+                <thead>
+                    <tr>
+                        <th>Persona</th>
+                        <th>CI</th>
+                        <th>Contacto</th>
+                        <th>Estado</th>
+                        <th style="text-align:right;">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaPersonas">
+                    @foreach (var item in Model)
+                    {
+                        <tr data-search="@(item.NombreCompleto + " " + item.Ci + " " + (item.Correo ?? string.Empty) + " " + (item.Celular ?? string.Empty))">
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div style="width:36px; height:36px; background:#e0f2fe; border-radius:10px; display:flex; align-items:center; justify-content:center; color:#0369a1;">
+                                        <i class="bi bi-person-vcard"></i>
+                                    </div>
+                                    <div>
+                                        <span class="fw-bold" style="color:#0f172a;">@item.NombreCompleto</span>
+                                        <div style="color:#94a3b8; font-size:0.75rem;">@(item.Genero == "M" ? "Masculino" : item.Genero == "F" ? "Femenino" : item.Genero == "O" ? "Otro" : "No especificado")</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="color:#334155;">@item.Ci</td>
+                            <td>
+                                <div style="color:#334155;">@(string.IsNullOrWhiteSpace(item.Correo) ? "-" : item.Correo)</div>
+                                <div style="color:#94a3b8; font-size:0.75rem;">@(string.IsNullOrWhiteSpace(item.Celular) ? "Sin celular" : item.Celular)</div>
+                            </td>
+                            <td>
+                                @if (item.Estado == "A")
+                                {
+                                    <span class="status-badge" style="background:#dcfce7; color:#166534;">Activo</span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge" style="background:#f1f5f9; color:#64748b;">Inactivo</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex gap-2 justify-content-end">
+                                    <a asp-action="Details" asp-route-id="@item.IdPersona" class="btn btn-sm" title="Ver"
+                                       style="background:#f1f5f9; color:#0369a1; border-radius:8px; border:none; padding:6px 10px;">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <a asp-action="Edit" asp-route-id="@item.IdPersona" class="btn btn-sm" title="Editar"
+                                       style="background:#e0f2fe; color:#0369a1; border-radius:8px; border:none; padding:6px 10px;">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+
+                                    <form asp-action="CambiarEstado" asp-route-id="@item.IdPersona" method="post" class="d-inline"
+                                          data-app-confirm="¿Confirmar cambio de estado de la persona?"
+                                          data-app-confirm-title="Cambio de estado"
+                                          data-app-confirm-ok="Sí, cambiar"
+                                          data-app-confirm-cancel="Cancelar"
+                                          data-app-confirm-variant="warning">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" title="@(item.Estado == "I" ? "Activar" : "Inactivar")"
+                                                class="btn btn-sm"
+                                                style="background:@(item.Estado == "I" ? "#dcfce7" : "#fee2e2"); color:@(item.Estado == "I" ? "#166534" : "#991b1b"); border-radius:8px; border:none; padding:6px 10px;">
+                                            <i class="bi bi-@(item.Estado == "I" ? "toggle-on" : "toggle-off")"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div id="personaNoResultados" class="text-center py-5" style="color:#94a3b8; display:none;">
+            <i class="bi bi-search" style="font-size:3rem; display:block; margin-bottom:12px;"></i>
+            <p class="mb-0">No se encontraron personas para la búsqueda ingresada.</p>
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    'use strict';
+
+    const input = document.getElementById('buscarPersonaInput');
+    const clearButton = document.getElementById('limpiarBusquedaPersona');
+    const tbody = document.getElementById('tablaPersonas');
+    const tableWrapper = document.getElementById('personaTablaWrapper');
+    const noResults = document.getElementById('personaNoResultados');
+    const counter = document.getElementById('contadorPersonas');
+    const errorBox = document.getElementById('personaSearchError');
+
+    if (!input || !clearButton || !tbody || !tableWrapper || !noResults || !counter || !errorBox) {
+        return;
+    }
+
+    const normalizeText = (value) =>
+        (value || '')
+            .toString()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim();
+
+    const rows = Array.from(tbody.querySelectorAll('tr')).map((row) => ({
+        row,
+        searchableText: normalizeText(row.dataset.search || row.textContent || '')
+    }));
+
+    let lastQuery = null;
+
+    const setError = (message) => {
+        if (!message) {
+            errorBox.textContent = '';
+            errorBox.style.display = 'none';
+            return;
+        }
+
+        errorBox.textContent = message;
+        errorBox.style.display = '';
+    };
+
+    const updateUrl = (query) => {
+        const url = new URL(window.location.href);
+        if (query) {
+            url.searchParams.set('buscar', query);
+        } else {
+            url.searchParams.delete('buscar');
+        }
+        window.history.replaceState(null, '', url.toString());
+    };
+
+    const applyFilter = () => {
+        try {
+            setError('');
+
+            const rawQuery = input.value.trim();
+
+            if (rawQuery === lastQuery) {
+                return;
+            }
+
+            lastQuery = rawQuery;
+            const normalizedQuery = normalizeText(rawQuery);
+            let visibleRows = 0;
+
+            for (const item of rows) {
+                const matches = !normalizedQuery || item.searchableText.includes(normalizedQuery);
+                item.row.style.display = matches ? '' : 'none';
+                if (matches) {
+                    visibleRows += 1;
                 }
-                else
-                {
-                    <span class="badge bg-danger">Inactivo</span>
-                }
-            </td>
-            <td>
-                <a asp-action="Details" asp-route-id="@item.IdPersona" class="btn btn-info btn-sm">Ver</a>
-                <a asp-action="Edit" asp-route-id="@item.IdPersona" class="btn btn-warning btn-sm">Editar</a>
-                <a asp-action="Delete" asp-route-id="@item.IdPersona" class="btn btn-danger btn-sm">Eliminar</a>
-            </td>
-        </tr>
+            }
+
+            tableWrapper.style.display = visibleRows > 0 ? '' : 'none';
+            noResults.style.display = visibleRows === 0 ? '' : 'none';
+            counter.textContent = `${visibleRows} persona(s)`;
+            clearButton.style.visibility = rawQuery ? 'visible' : 'hidden';
+            updateUrl(rawQuery);
+        } catch (error) {
+            console.error(error);
+            setError('No se pudo aplicar la búsqueda en tiempo real. Recarga la página.');
+        }
+    };
+
+    const debounce = (fn, waitMs) => {
+        let timeoutId;
+        return (...args) => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => fn(...args), waitMs);
+        };
+    };
+
+    const applyFilterDebounced = debounce(applyFilter, 180);
+
+    input.addEventListener('input', applyFilterDebounced);
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+    });
+
+    clearButton.addEventListener('click', () => {
+        input.value = '';
+        applyFilter();
+        input.focus();
+    });
+
+    applyFilter();
+})();
+</script>
 }
-    </tbody>
-</table>

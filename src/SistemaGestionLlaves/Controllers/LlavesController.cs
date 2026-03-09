@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
+using System.Security.Claims;
 
 namespace SistemaGestionLlaves.Controllers;
 
@@ -32,6 +35,7 @@ public record ApiResponse(bool Exito, string Mensaje, object? Data = null);
 [ApiController]
 [Route("api/llaves")]
 [Produces("application/json")]
+[Authorize(Roles = AppRoles.AdminOrOperador)]
 public class LlavesController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
@@ -193,6 +197,14 @@ public class LlavesController : ControllerBase
         _db.Llaves.Add(llave);
         await _db.SaveChangesAsync();
 
+        await RegistrarAuditoriaAsync(
+            tablaAfectada: "Llave",
+            operacion: "INSERT",
+            idRegistro: llave.IdLlave,
+            idUsuario: ObtenerIdUsuarioSesion(),
+            datosAnteriores: null,
+            datosNuevos: $"{{\"id_llave\":{llave.IdLlave},\"codigo\":\"{llave.Codigo}\",\"estado\":\"{llave.Estado}\"}}");
+
         _logger.LogInformation("Llave creada: {Codigo} (Id={Id})", llave.Codigo, llave.IdLlave);
         return CreatedAtAction(nameof(GetById), new { id = llave.IdLlave },
             new ApiResponse(true, "Llave creada exitosamente.", new { llave.IdLlave, llave.Codigo }));
@@ -225,6 +237,10 @@ public class LlavesController : ControllerBase
         if (ambiente == null || ambiente.Estado != "A")
             return BadRequest(new ApiResponse(false, $"El ambiente con Id={dto.IdAmbiente} no existe o no está activo."));
 
+        var codigoAnterior = llave.Codigo;
+        var ambienteAnterior = llave.IdAmbiente;
+        var esMaestraAnterior = llave.EsMaestra;
+
         llave.Codigo        = dto.Codigo.Trim().ToUpper();
         llave.NumCopias     = dto.NumCopias;
         llave.IdAmbiente    = dto.IdAmbiente;
@@ -232,6 +248,14 @@ public class LlavesController : ControllerBase
         llave.Observaciones = dto.Observaciones?.Trim();
 
         await _db.SaveChangesAsync();
+
+        await RegistrarAuditoriaAsync(
+            tablaAfectada: "Llave",
+            operacion: "UPDATE",
+            idRegistro: llave.IdLlave,
+            idUsuario: ObtenerIdUsuarioSesion(),
+            datosAnteriores: $"{{\"codigo\":\"{codigoAnterior}\",\"id_ambiente\":{ambienteAnterior},\"es_maestra\":{esMaestraAnterior.ToString().ToLowerInvariant()}}}",
+            datosNuevos: $"{{\"codigo\":\"{llave.Codigo}\",\"id_ambiente\":{llave.IdAmbiente},\"es_maestra\":{llave.EsMaestra.ToString().ToLowerInvariant()}}}");
 
         _logger.LogInformation("Llave actualizada: {Codigo} (Id={Id})", llave.Codigo, llave.IdLlave);
         return Ok(new ApiResponse(true, "Llave actualizada exitosamente.", new { llave.IdLlave, llave.Codigo }));
@@ -255,8 +279,18 @@ public class LlavesController : ControllerBase
         if (llave.Estado == "I")
         {
             // Reactivar
+            var estadoAnterior = llave.Estado;
             llave.Estado = "D";
             await _db.SaveChangesAsync();
+
+            await RegistrarAuditoriaAsync(
+                tablaAfectada: "Llave",
+                operacion: "UPDATE",
+                idRegistro: llave.IdLlave,
+                idUsuario: ObtenerIdUsuarioSesion(),
+                datosAnteriores: $"{{\"estado\":\"{estadoAnterior}\"}}",
+                datosNuevos: "{\"estado\":\"D\"}");
+
             _logger.LogInformation("Llave reactivada: {Codigo} (Id={Id})", llave.Codigo, id);
             return Ok(new ApiResponse(true, $"Llave '{llave.Codigo}' reactivada como Disponible."));
         }
@@ -277,9 +311,54 @@ public class LlavesController : ControllerBase
             return UnprocessableEntity(new ApiResponse(false,
                 "No se puede inactivar: la llave tiene reservas pendientes o confirmadas."));
 
+        var estadoPrevio = llave.Estado;
         llave.Estado = "I";
         await _db.SaveChangesAsync();
+
+        await RegistrarAuditoriaAsync(
+            tablaAfectada: "Llave",
+            operacion: "UPDATE",
+            idRegistro: llave.IdLlave,
+            idUsuario: ObtenerIdUsuarioSesion(),
+            datosAnteriores: $"{{\"estado\":\"{estadoPrevio}\"}}",
+            datosNuevos: "{\"estado\":\"I\"}");
+
         _logger.LogInformation("Llave inactivada: {Codigo} (Id={Id})", llave.Codigo, id);
         return Ok(new ApiResponse(true, $"Llave '{llave.Codigo}' inactivada correctamente."));
+    }
+
+    private int? ObtenerIdUsuarioSesion()
+    {
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out var idUsuario) ? idUsuario : (int?)null;
+    }
+
+    private async Task RegistrarAuditoriaAsync(
+        string tablaAfectada,
+        string operacion,
+        int? idRegistro,
+        int? idUsuario,
+        string? datosAnteriores,
+        string? datosNuevos)
+    {
+        try
+        {
+            _db.Auditorias.Add(new Auditoria
+            {
+                TablaAfectada = tablaAfectada,
+                Operacion = operacion,
+                IdRegistro = idRegistro,
+                IdUsuario = idUsuario,
+                FechaHora = DateTime.UtcNow,
+                DatosAnteriores = datosAnteriores,
+                DatosNuevos = datosNuevos
+            });
+
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo registrar auditoría para {Tabla} ({Operacion}).", tablaAfectada, operacion);
+        }
     }
 }

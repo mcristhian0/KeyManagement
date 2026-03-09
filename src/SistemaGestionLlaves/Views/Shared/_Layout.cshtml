@@ -1,3 +1,5 @@
+@using SistemaGestionLlaves.Security
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -6,12 +8,25 @@
     <title>@ViewData["Title"] - Gestión Llaves</title>
     <!-- Bootstrap 5 CDN -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <!-- Fuente corporativa -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <!-- Custom CSS -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
+    @{
+        var isAdmin = User.IsInRole(AppRoles.Admin);
+        var isOperador = User.IsInRole(AppRoles.Operador);
+        var isSupervisor = User.IsInRole(AppRoles.Supervisor);
+
+        var canOperate = isAdmin || isOperador;
+        var canSeeReports = isAdmin || isSupervisor;
+    }
+
     <!-- Sidebar -->
     <div class="sidebar-wrapper">
         <div class="sidebar-brand">
@@ -24,35 +39,60 @@
             <a href="/" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")">
                 <i class="bi bi-grid-1x2"></i> Dashboard
             </a>
-            <a asp-controller="Prestamos" asp-action="Index"
-               class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Prestamos" ? "active" : "")">
-                <i class="bi bi-arrow-left-right"></i> Préstamos
-            </a>
-            <a asp-controller="Reservas" asp-action="Index"
-               class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Reservas" ? "active" : "")">
-                <i class="bi bi-calendar-check"></i> Reservas
-            </a>
+            @if (canOperate)
+            {
+                <a asp-controller="Prestamos" asp-action="Index"
+                   class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Prestamos" ? "active" : "")">
+                    <i class="bi bi-arrow-left-right"></i> Préstamos
+                </a>
+                <a asp-controller="Reservas" asp-action="Index"
+                   class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Reservas" ? "active" : "")">
+                    <i class="bi bi-calendar-check"></i> Reservas
+                </a>
+            }
 
-            <div class="menu-label">Catálogos</div>
-            <a asp-controller="LlavesView" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "LlavesView" ? "active" : "")">
-                <i class="bi bi-key"></i> Llaves
-            </a>
-            <a asp-controller="Ambientes" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ambientes" ? "active" : "")">
-                <i class="bi bi-door-open"></i> Ambientes
-            </a>
-            <a asp-controller="Persona" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Persona" ? "active" : "")">
-                <i class="bi bi-people"></i> Personas
-            </a>
+            @if (canOperate || isAdmin)
+            {
+                <div class="menu-label">Catálogos</div>
+
+                @if (canOperate)
+                {
+                    <a asp-controller="LlavesView" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "LlavesView" ? "active" : "")">
+                        <i class="bi bi-key"></i> Llaves
+                    </a>
+                    <a asp-controller="Ambientes" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ambientes" ? "active" : "")">
+                        <i class="bi bi-door-open"></i> Ambientes
+                    </a>
+                }
+
+                @if (isAdmin)
+                {
+                    <a asp-controller="Persona" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Persona" ? "active" : "")">
+                        <i class="bi bi-people"></i> Personas
+                    </a>
+                }
+            }
 
 
 
-            <div class="menu-label">Sistema</div>
-            <a asp-controller="Reportes" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Reportes" ? "active" : "")">
-                <i class="bi bi-file-earmark-bar-graph"></i> Reportes
-            </a>
-            <a asp-controller="Usuarios" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Usuarios" ? "active" : "")">
-                <i class="bi bi-shield-lock"></i> Usuarios y Roles
-            </a>
+            @if (canSeeReports || isAdmin)
+            {
+                <div class="menu-label">Sistema</div>
+
+                @if (canSeeReports)
+                {
+                    <a asp-controller="Reportes" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Reportes" ? "active" : "")">
+                        <i class="bi bi-file-earmark-bar-graph"></i> Reportes
+                    </a>
+                }
+
+                @if (isAdmin)
+                {
+                    <a asp-controller="Usuarios" asp-action="Index" class="menu-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Usuarios" ? "active" : "")">
+                        <i class="bi bi-shield-lock"></i> Usuarios y Roles
+                    </a>
+                }
+            }
         </div>
 
         <div class="sidebar-footer">
@@ -64,23 +104,26 @@
 
     <!-- Main Content -->
     <div class="main-wrapper">
+        @{
+            var currentController = ViewContext.RouteData.Values["Controller"]?.ToString() ?? string.Empty;
+            var hideTopHeader = ViewData["HideTopHeader"] as bool? ?? false;
+            var showTopPageTitle = !hideTopHeader && (ViewData["ShowTopPageTitle"] as bool? ?? currentController == "Home");
+            var hideTopSubtitle = ViewData["HideTopSubtitle"] as bool? ?? false;
+        }
+
         <!-- Top Navbar -->
-        <header class="top-navbar">
-            @if (!(ViewData["HideTopHeader"] as bool? ?? false))
+        <header class="top-navbar @(showTopPageTitle ? string.Empty : "top-navbar-compact")">
+            @if (showTopPageTitle)
             {
                 <div class="page-title">
                     <h1>@(ViewData["Title"] ?? "Dashboard")</h1>
-                    @if (!(ViewData["HideTopSubtitle"] as bool? ?? false))
+                    @if (!hideTopSubtitle)
                     {
                         <p>Hola, @(User.FindFirst("NombreCompleto")?.Value ?? User.Identity?.Name ?? "Usuario"). Aquí tienes el resumen de hoy.</p>
                     }
                 </div>
             }
-            else
-            {
-                <div></div>
-            }
-            <div class="top-actions">
+            <div class="top-actions @(showTopPageTitle ? string.Empty : "ms-auto")">
                 <button class="action-btn" title="Notificaciones">
                     <i class="bi bi-bell"></i>
                 </button>
@@ -95,6 +138,43 @@
         <main role="main" class="content-area">
             @RenderBody()
         </main>
+    </div>
+
+    @{
+        var flashSuccess = TempData["Success"]?.ToString();
+        var flashError = TempData["Error"]?.ToString();
+        var flashInfo = TempData["Info"]?.ToString();
+        var flashWarning = TempData["Warning"]?.ToString();
+    }
+
+    <div id="appFlashMessages"
+         data-success="@flashSuccess"
+         data-error="@flashError"
+         data-info="@flashInfo"
+         data-warning="@flashWarning"
+         hidden></div>
+
+    <div id="appToastStack" class="app-toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="modal fade app-confirm-modal" id="appConfirmModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content app-confirm-modal-content">
+                <div class="modal-header app-confirm-modal-header">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="appConfirmTitle">
+                        <span class="app-confirm-icon" id="appConfirmIcon"><i class="bi bi-shield-exclamation"></i></span>
+                        <span id="appConfirmTitleText">Confirmar acción</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="appConfirmMessage">¿Desea continuar con esta acción?</p>
+                </div>
+                <div class="modal-footer app-confirm-modal-footer">
+                    <button type="button" class="btn app-btn-secondary" id="appConfirmCancel" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn app-btn-danger" id="appConfirmAccept">Confirmar</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Bootstrap JS Bundle -->

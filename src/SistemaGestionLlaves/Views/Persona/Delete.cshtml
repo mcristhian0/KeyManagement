@@ -4,54 +4,57 @@
     ViewData["Title"] = "Eliminar Persona";
 }
 
-<h2 class="mb-4 text-danger">Eliminar Persona</h2>
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h2 class="fw-bold" style="color:#0f172a; font-size:1.4rem; margin-bottom:2px;">
+            <i class="bi bi-trash me-2" style="color:#b91c1c;"></i>Eliminar Persona
+        </h2>
+        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Esta acción eliminará el registro de la persona.</p>
+    </div>
+    <a asp-action="Index" class="btn px-4 py-2" style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+        <i class="bi bi-arrow-left me-1"></i>Volver
+    </a>
+</div>
 
-<div class="card shadow border-danger">
-    <div class="card-body">
+<div class="ui-card">
+    <div class="alert d-flex align-items-center gap-2 mb-4" style="background:#fee2e2; border:none; border-radius:12px; color:#991b1b;">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        ¿Confirmas eliminar a <strong>@Model.NombreCompleto</strong>?
+    </div>
 
-        <h5 class="text-danger">
-            ¿Estás segura de que deseas eliminar esta persona?
-        </h5>
-
-        <hr />
-
-        <dl class="row">
-            <dt class="col-sm-3">Nombre Completo</dt>
-            <dd class="col-sm-9">@Model.NombreCompleto</dd>
-
-            <dt class="col-sm-3">CI</dt>
-            <dd class="col-sm-9">@Model.Ci</dd>
-
-            <dt class="col-sm-3">Correo</dt>
-            <dd class="col-sm-9">@Model.Correo</dd>
-
-            <dt class="col-sm-3">Celular</dt>
-            <dd class="col-sm-9">@Model.Celular</dd>
-
-            <dt class="col-sm-3">Estado</dt>
-            <dd class="col-sm-9">
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em;">CI</div>
+            <div class="fw-semibold" style="color:#0f172a;">@Model.Ci</div>
+        </div>
+        <div class="col-md-6">
+            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em;">Estado</div>
+            <div>
                 @if (Model.Estado == "A")
                 {
-                    <span class="badge bg-success">Activo</span>
+                    <span class="status-badge" style="background:#dcfce7; color:#166534;">Activo</span>
                 }
                 else
                 {
-                    <span class="badge bg-danger">Inactivo</span>
+                    <span class="status-badge" style="background:#f1f5f9; color:#64748b;">Inactivo</span>
                 }
-            </dd>
-        </dl>
-
-        <form asp-action="Delete">
-            <input type="hidden" asp-for="IdPersona" />
-
-            <button type="submit" class="btn btn-danger">
-                Sí, Eliminar
-            </button>
-
-            <a asp-action="Index" class="btn btn-secondary">
-                Cancelar
-            </a>
-        </form>
-
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em;">Correo</div>
+            <div class="fw-semibold" style="color:#0f172a;">@(string.IsNullOrWhiteSpace(Model.Correo) ? "-" : Model.Correo)</div>
+        </div>
+        <div class="col-md-6">
+            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em;">Celular</div>
+            <div class="fw-semibold" style="color:#0f172a;">@(string.IsNullOrWhiteSpace(Model.Celular) ? "-" : Model.Celular)</div>
+        </div>
     </div>
+
+    <form asp-action="Delete" method="post" class="d-flex gap-2">
+        <input type="hidden" asp-for="IdPersona" />
+        <button type="submit" class="btn px-4 py-2" style="background:#dc2626; color:white; border-radius:12px; font-weight:600; border:none;">
+            <i class="bi bi-trash me-1"></i>Eliminar
+        </button>
+        <a asp-action="Index" class="btn px-4 py-2" style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">Cancelar</a>
+    </form>
 </div>

@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
+using System.Security.Claims;
 
 namespace SistemaGestionLlaves.Controllers;
 
@@ -15,6 +18,10 @@ public record PrestamoRequest(
     int IdPersona,
     int IdUsuario,
     DateTime? FechaHoraDevolucionEsperada,
+    string? ModoDevolucion,
+    string? HoraDevolucion,
+    int? IdTurno,
+    int? ClienteUtcOffsetMinutos,
     string? Observaciones
 );
 
@@ -29,6 +36,7 @@ public record PrestamoRequest(
 [ApiController]
 [Route("api/prestamos")]
 [Produces("application/json")]
+[Authorize(Roles = AppRoles.AdminOrOperador)]
 public class PrestamosApiController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
@@ -40,21 +48,100 @@ public class PrestamosApiController : ControllerBase
         _logger = logger;
     }
 
+    // ── GET /api/prestamos/turnos ──────────────────────────
+    /// <summary>
+    /// Retorna turnos activos para préstamos (excluye jornada completa).
+    /// </summary>
+    [HttpGet("turnos")]
+    public async Task<IActionResult> GetTurnos()
+    {
+        var turnos = await _db.Turnos
+            .AsNoTracking()
+            .Where(t => t.Estado == "A" && !t.EsJornadaCompleta)
+            .OrderBy(t => t.Orden)
+            .ThenBy(t => t.Nombre)
+            .Select(t => new
+            {
+                t.IdTurno,
+                t.Nombre,
+                HoraInicio = t.HoraInicio.ToString("HH:mm"),
+                HoraFin = t.HoraFin.ToString("HH:mm")
+            })
+            .ToListAsync();
+
+        return Ok(turnos);
+    }
+
     // ── GET /api/prestamos ───────────────────────────────────
     /// <summary>
     /// Retorna la lista de préstamos con Llave y Persona incluidos.
-    /// Parámetro opcional: estado (A/D/V/C).
+    /// Parámetros opcionales: estado (A/D/V/C), q (persona/CI/ambiente/llave), fecha (yyyy-MM-dd).
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? estado)
+    public async Task<IActionResult> GetAll([FromQuery] string? estado, [FromQuery] string? q, [FromQuery] DateOnly? fecha)
     {
         var query = _db.Prestamos
             .Include(p => p.Llave)
+                .ThenInclude(l => l.Ambiente)
             .Include(p => p.Persona)
+            .AsNoTracking()
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(estado))
             query = query.Where(p => p.Estado == estado.ToUpper());
+
+        if (fecha.HasValue)
+        {
+            var desdeUtc = DateTime.SpecifyKind(fecha.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            var hastaUtc = desdeUtc.AddDays(1);
+
+            query = query.Where(p => p.FechaHoraPrestamo >= desdeUtc && p.FechaHoraPrestamo < hastaUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            q = q.Trim();
+            var pattern = $"%{q}%";
+            var normalizedTerm = NormalizarTextoBusqueda(q);
+
+            query = query.Where(p =>
+                EF.Functions.ILike(p.Persona.Nombres, pattern) ||
+                EF.Functions.ILike(p.Persona.Apellidos, pattern) ||
+                EF.Functions.ILike(p.Persona.Ci, pattern) ||
+                EF.Functions.ILike(p.Llave.Codigo, pattern) ||
+                (p.Llave.Ambiente != null && EF.Functions.ILike(p.Llave.Ambiente.Nombre, pattern)) ||
+
+                p.Persona.Ci.ToLower().Contains(normalizedTerm) ||
+                p.Persona.Nombres.ToLower()
+                    .Replace("á", "a")
+                    .Replace("é", "e")
+                    .Replace("í", "i")
+                    .Replace("ó", "o")
+                    .Replace("ú", "u")
+                    .Replace("ü", "u")
+                    .Replace("ñ", "n")
+                    .Contains(normalizedTerm) ||
+                p.Persona.Apellidos.ToLower()
+                    .Replace("á", "a")
+                    .Replace("é", "e")
+                    .Replace("í", "i")
+                    .Replace("ó", "o")
+                    .Replace("ú", "u")
+                    .Replace("ü", "u")
+                    .Replace("ñ", "n")
+                    .Contains(normalizedTerm) ||
+                (p.Llave.Ambiente != null &&
+                    p.Llave.Ambiente.Nombre.ToLower()
+                        .Replace("á", "a")
+                        .Replace("é", "e")
+                        .Replace("í", "i")
+                        .Replace("ó", "o")
+                        .Replace("ú", "u")
+                        .Replace("ü", "u")
+                        .Replace("ñ", "n")
+                        .Contains(normalizedTerm))
+            );
+        }
 
         var prestamos = await query
             .OrderByDescending(p => p.FechaHoraPrestamo)
@@ -73,7 +160,8 @@ public class PrestamosApiController : ControllerBase
                 {
                     p.Llave.IdLlave,
                     p.Llave.Codigo,
-                    p.Llave.Estado
+                    p.Llave.Estado,
+                    Ambiente = p.Llave.Ambiente != null ? p.Llave.Ambiente.Nombre : null
                 },
                 Persona = new
                 {
@@ -85,6 +173,20 @@ public class PrestamosApiController : ControllerBase
             .ToListAsync();
 
         return Ok(prestamos);
+    }
+
+    private static string NormalizarTextoBusqueda(string texto)
+    {
+        return (texto ?? string.Empty)
+            .Trim()
+            .ToLowerInvariant()
+            .Replace("á", "a")
+            .Replace("é", "e")
+            .Replace("í", "i")
+            .Replace("ó", "o")
+            .Replace("ú", "u")
+            .Replace("ü", "u")
+            .Replace("ñ", "n");
     }
 
     // ── GET /api/prestamos/{id} ──────────────────────────────
@@ -160,20 +262,28 @@ public class PrestamosApiController : ControllerBase
         if (dto.IdUsuario <= 0)
             return BadRequest(new ApiResponse(false, "El Id de usuario (operador) es obligatorio."));
 
-        if (dto.FechaHoraDevolucionEsperada.HasValue &&
-            dto.FechaHoraDevolucionEsperada.Value <= DateTime.UtcNow)
-            return BadRequest(new ApiResponse(false,
-                "La fecha de devolución esperada debe ser posterior a la fecha actual."));
+        var ahoraUtc = DateTime.UtcNow;
+
+        var (fechaEsperadaValida, fechaHoraDevolucionEsperada, mensajeValidacion) =
+            await ResolverFechaHoraDevolucionEsperadaUtcAsync(dto, ahoraUtc);
+
+        if (!fechaEsperadaValida)
+            return BadRequest(new ApiResponse(false, mensajeValidacion));
 
         // Verificar que la llave existe
         var llave = await _db.Llaves.FindAsync(dto.IdLlave);
         if (llave == null)
             return NotFound(new ApiResponse(false, $"Llave con Id={dto.IdLlave} no encontrada."));
 
-        // Regla 1: la llave debe estar Disponible
-        if (llave.Estado != "D")
+        // Regla 1: no se puede prestar una llave inactiva
+        if (llave.Estado == "I")
             return UnprocessableEntity(new ApiResponse(false,
                 $"La llave '{llave.Codigo}' no está disponible (estado actual: {llave.Estado})."));
+
+        // Si ya figura prestada, bloquear inmediatamente.
+        if (llave.Estado == "P")
+            return UnprocessableEntity(new ApiResponse(false,
+                $"La llave '{llave.Codigo}' ya se encuentra prestada."));
 
         // Regla 2: no debe existir préstamo activo para esa llave
         bool tienePrestamoActivo = await _db.Prestamos
@@ -181,6 +291,22 @@ public class PrestamosApiController : ControllerBase
         if (tienePrestamoActivo)
             return UnprocessableEntity(new ApiResponse(false,
                 $"La llave '{llave.Codigo}' ya tiene un préstamo activo."));
+
+        // Regla 3: validar conflicto con reservas por fecha/turno.
+        var offsetMinutos = dto.ClienteUtcOffsetMinutos ?? 0;
+        var fechaFinPrestamoUtc = fechaHoraDevolucionEsperada ?? ahoraUtc;
+
+        var conflictoReserva = await ObtenerConflictoReservaAsync(
+            dto.IdLlave,
+            ahoraUtc,
+            fechaFinPrestamoUtc,
+            offsetMinutos);
+
+        if (conflictoReserva is not null)
+        {
+            return UnprocessableEntity(new ApiResponse(false,
+                $"La llave '{llave.Codigo}' ya está reservada para el día {conflictoReserva.Fecha:dd/MM/yyyy} en el turno '{conflictoReserva.Turno}'."));
+        }
 
         // Verificar que la persona existe
         var persona = await _db.Personas.FindAsync(dto.IdPersona);
@@ -198,8 +324,8 @@ public class PrestamosApiController : ControllerBase
             IdLlave                    = dto.IdLlave,
             IdPersona                  = dto.IdPersona,
             IdUsuario                  = dto.IdUsuario,
-            FechaHoraPrestamo          = DateTime.UtcNow,
-            FechaHoraDevolucionEsperada = dto.FechaHoraDevolucionEsperada,
+            FechaHoraPrestamo          = ahoraUtc,
+            FechaHoraDevolucionEsperada = fechaHoraDevolucionEsperada,
             Estado                     = "A",
             Observaciones              = dto.Observaciones?.Trim()
         };
@@ -213,6 +339,14 @@ public class PrestamosApiController : ControllerBase
         _logger.LogInformation(
             "Préstamo creado: Id={Id}, Llave={Llave}, Persona={Persona}",
             prestamo.IdPrestamo, llave.Codigo, dto.IdPersona);
+
+        await RegistrarAuditoriaAsync(
+            tablaAfectada: "Prestamo",
+            operacion: "INSERT",
+            idRegistro: prestamo.IdPrestamo,
+            idUsuario: dto.IdUsuario,
+            datosAnteriores: null,
+            datosNuevos: $"{{\"id_prestamo\":{prestamo.IdPrestamo},\"id_llave\":{dto.IdLlave},\"id_persona\":{dto.IdPersona},\"estado\":\"A\"}}");
 
         return CreatedAtAction(nameof(GetById), new { id = prestamo.IdPrestamo },
             new ApiResponse(true, "Préstamo registrado exitosamente.",
@@ -249,6 +383,7 @@ public class PrestamosApiController : ControllerBase
             return UnprocessableEntity(new ApiResponse(false,
                 $"El préstamo no está en estado Activo (estado actual: {prestamo.Estado})."));
 
+        var estadoAnterior = prestamo.Estado;
         prestamo.FechaHoraDevolucionReal = DateTime.UtcNow;
         prestamo.Estado                  = "D";
         prestamo.Llave.Estado            = "D";
@@ -259,7 +394,275 @@ public class PrestamosApiController : ControllerBase
             "Préstamo devuelto: Id={Id}, Llave={Llave}",
             prestamo.IdPrestamo, prestamo.Llave.Codigo);
 
+        await RegistrarAuditoriaAsync(
+            tablaAfectada: "Prestamo",
+            operacion: "UPDATE",
+            idRegistro: prestamo.IdPrestamo,
+            idUsuario: ObtenerIdUsuarioSesion() ?? prestamo.IdUsuario,
+            datosAnteriores: $"{{\"estado\":\"{estadoAnterior}\"}}",
+            datosNuevos: $"{{\"estado\":\"D\",\"fecha_devolucion_real\":\"{prestamo.FechaHoraDevolucionReal:O}\"}}");
+
         return Ok(new ApiResponse(true, "Devolución registrada exitosamente.",
             new { prestamo.IdPrestamo, prestamo.Estado, prestamo.FechaHoraDevolucionReal }));
+    }
+
+    private sealed class BloqueReservaTurno
+    {
+        public DateTime InicioLocal { get; init; }
+        public DateTime FinLocal { get; init; }
+        public DateOnly Fecha { get; init; }
+        public string Turno { get; init; } = string.Empty;
+    }
+
+    private sealed class ConflictoReservaInfo
+    {
+        public DateOnly Fecha { get; init; }
+        public string Turno { get; init; } = string.Empty;
+    }
+
+    private async Task<ConflictoReservaInfo?> ObtenerConflictoReservaAsync(
+        int idLlave,
+        DateTime inicioPrestamoUtc,
+        DateTime finPrestamoUtc,
+        int offsetMinutos)
+    {
+        var inicioLocal = inicioPrestamoUtc.AddMinutes(-offsetMinutos);
+        var finLocal = finPrestamoUtc.AddMinutes(-offsetMinutos);
+
+        if (finLocal <= inicioLocal)
+        {
+            return null;
+        }
+
+        var reservasActivas = await _db.Reservas
+            .AsNoTracking()
+            .Include(r => r.ReservaTurnos)
+                .ThenInclude(rt => rt.Turno)
+            .Where(r => r.IdLlave == idLlave && (r.Estado == "P" || r.Estado == "C"))
+            .ToListAsync();
+
+        foreach (var reserva in reservasActivas)
+        {
+            var bloques = ConstruirBloquesReservaLocal(reserva, offsetMinutos);
+
+            var conflicto = bloques
+                .OrderBy(b => b.InicioLocal)
+                .FirstOrDefault(b => inicioLocal < b.FinLocal && finLocal > b.InicioLocal);
+
+            if (conflicto is not null)
+            {
+                return new ConflictoReservaInfo
+                {
+                    Fecha = conflicto.Fecha,
+                    Turno = conflicto.Turno
+                };
+            }
+        }
+
+        return null;
+    }
+
+    private static List<BloqueReservaTurno> ConstruirBloquesReservaLocal(Reserva reserva, int offsetMinutos)
+    {
+        var bloques = new List<BloqueReservaTurno>();
+
+        if (reserva.ReservaTurnos.Any())
+        {
+            foreach (var detalle in reserva.ReservaTurnos)
+            {
+                if (detalle.Turno is null)
+                {
+                    continue;
+                }
+
+                var nombreTurno = string.IsNullOrWhiteSpace(detalle.Turno.Nombre)
+                    ? "Turno"
+                    : detalle.Turno.Nombre;
+                var inicioLocal = DateTime.SpecifyKind(
+                    detalle.Fecha.ToDateTime(detalle.Turno.HoraInicio),
+                    DateTimeKind.Unspecified);
+                var finLocal = DateTime.SpecifyKind(
+                    detalle.Fecha.ToDateTime(detalle.Turno.HoraFin),
+                    DateTimeKind.Unspecified);
+
+                if (finLocal <= inicioLocal)
+                {
+                    finLocal = inicioLocal.AddMinutes(1);
+                }
+
+                bloques.Add(new BloqueReservaTurno
+                {
+                    InicioLocal = inicioLocal,
+                    FinLocal = finLocal,
+                    Fecha = detalle.Fecha,
+                    Turno = nombreTurno
+                });
+            }
+
+            return bloques;
+        }
+
+        var inicioUtc = reserva.FechaInicio.Kind == DateTimeKind.Utc
+            ? reserva.FechaInicio
+            : DateTime.SpecifyKind(reserva.FechaInicio, DateTimeKind.Utc);
+        var finUtc = reserva.FechaFin.Kind == DateTimeKind.Utc
+            ? reserva.FechaFin
+            : DateTime.SpecifyKind(reserva.FechaFin, DateTimeKind.Utc);
+
+        var inicioLocalReserva = inicioUtc.AddMinutes(-offsetMinutos);
+        var finLocalReserva = finUtc.AddMinutes(-offsetMinutos);
+
+        var fechaInicio = DateOnly.FromDateTime(inicioLocalReserva);
+        var fechaFin = DateOnly.FromDateTime(finLocalReserva);
+
+        for (var fecha = fechaInicio; fecha <= fechaFin; fecha = fecha.AddDays(1))
+        {
+            var inicioLocal = DateTime.SpecifyKind(fecha.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
+            var finLocal = DateTime.SpecifyKind(fecha.ToDateTime(new TimeOnly(23, 59, 59)), DateTimeKind.Unspecified);
+
+            bloques.Add(new BloqueReservaTurno
+            {
+                InicioLocal = inicioLocal,
+                FinLocal = finLocal,
+                Fecha = fecha,
+                Turno = "Jornada completa"
+            });
+        }
+
+        return bloques;
+    }
+
+    private async Task<(bool EsValida, DateTime? FechaHoraEsperadaUtc, string Mensaje)> ResolverFechaHoraDevolucionEsperadaUtcAsync(
+        PrestamoRequest dto,
+        DateTime ahoraUtc)
+    {
+        var modo = (dto.ModoDevolucion ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(modo))
+        {
+            if (!dto.FechaHoraDevolucionEsperada.HasValue)
+            {
+                return (false, null,
+                    "Debe seleccionar una devolución estimada por hora o por turno.");
+            }
+
+            var legacy = dto.FechaHoraDevolucionEsperada.Value;
+            var legacyUtc = legacy.Kind switch
+            {
+                DateTimeKind.Utc => legacy,
+                DateTimeKind.Local => legacy.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(legacy, DateTimeKind.Utc)
+            };
+
+            if (legacyUtc <= ahoraUtc)
+            {
+                return (false, null,
+                    "La fecha de devolución esperada debe ser posterior a la fecha actual.");
+            }
+
+            return (true, legacyUtc, string.Empty);
+        }
+
+        var offset = dto.ClienteUtcOffsetMinutos ?? 0;
+        if (offset < -720 || offset > 840)
+        {
+            return (false, null,
+                "No se pudo determinar la zona horaria del cliente.");
+        }
+
+        var ahoraLocal = ahoraUtc.AddMinutes(-offset);
+        var fechaLocal = ahoraLocal.Date;
+        DateTime fechaEsperadaLocal;
+
+        if (modo == "hora")
+        {
+            if (string.IsNullOrWhiteSpace(dto.HoraDevolucion) ||
+                !TimeOnly.TryParse(dto.HoraDevolucion, out var horaDevolucion))
+            {
+                return (false, null,
+                    "Debe seleccionar una hora válida de devolución estimada.");
+            }
+
+            fechaEsperadaLocal = DateTime.SpecifyKind(
+                fechaLocal.Add(horaDevolucion.ToTimeSpan()),
+                DateTimeKind.Unspecified);
+        }
+        else if (modo == "turno")
+        {
+            if (!dto.IdTurno.HasValue || dto.IdTurno.Value <= 0)
+            {
+                return (false, null,
+                    "Debe seleccionar un turno válido para el préstamo.");
+            }
+
+            var turno = await _db.Turnos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t =>
+                    t.IdTurno == dto.IdTurno.Value &&
+                    t.Estado == "A" &&
+                    !t.EsJornadaCompleta);
+
+            if (turno == null)
+            {
+                return (false, null,
+                    "El turno seleccionado no es válido o está inactivo.");
+            }
+
+            fechaEsperadaLocal = DateTime.SpecifyKind(
+                fechaLocal.Add(turno.HoraFin.ToTimeSpan()),
+                DateTimeKind.Unspecified);
+        }
+        else
+        {
+            return (false, null,
+                "El modo de devolución debe ser 'hora' o 'turno'.");
+        }
+
+        if (fechaEsperadaLocal <= ahoraLocal)
+        {
+            return (false, null,
+                "La devolución estimada debe ser posterior a la hora actual del día.");
+        }
+
+        var fechaEsperadaUtc = DateTime.SpecifyKind(
+            fechaEsperadaLocal.AddMinutes(offset),
+            DateTimeKind.Utc);
+
+        return (true, fechaEsperadaUtc, string.Empty);
+    }
+
+    private int? ObtenerIdUsuarioSesion()
+    {
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out var idUsuario) ? idUsuario : (int?)null;
+    }
+
+    private async Task RegistrarAuditoriaAsync(
+        string tablaAfectada,
+        string operacion,
+        int? idRegistro,
+        int? idUsuario,
+        string? datosAnteriores,
+        string? datosNuevos)
+    {
+        try
+        {
+            _db.Auditorias.Add(new Auditoria
+            {
+                TablaAfectada = tablaAfectada,
+                Operacion = operacion,
+                IdRegistro = idRegistro,
+                IdUsuario = idUsuario,
+                FechaHora = DateTime.UtcNow,
+                DatosAnteriores = datosAnteriores,
+                DatosNuevos = datosNuevos
+            });
+
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo registrar auditoría para {Tabla} ({Operacion}).", tablaAfectada, operacion);
+        }
     }
 }

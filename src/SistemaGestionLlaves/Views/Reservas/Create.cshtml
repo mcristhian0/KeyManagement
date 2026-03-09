@@ -2,115 +2,316 @@
     ViewData["Title"] = "Nueva Reserva";
 }
 
-<div class="d-flex align-items-center mb-4">
-    <h2 class="fw-bold" style="color:#0f172a;">
-        <i class="bi bi-calendar-plus me-2" style="color:#0369a1;"></i>Nueva Reserva
-    </h2>
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h2 class="fw-bold" style="color:#0f172a; font-size:1.4rem; margin-bottom:2px;">
+            <i class="bi bi-calendar-plus me-2" style="color:#0369a1;"></i>Nueva Reserva
+        </h2>
+        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Seleccione persona, llave, fechas y modalidad de turno</p>
+    </div>
+    <a asp-controller="Reservas" asp-action="Index"
+       class="btn d-flex align-items-center gap-2 px-4 py-2"
+       style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+        <i class="bi bi-arrow-left"></i> Volver
+    </a>
 </div>
 
-<div class="ui-card p-4">
+<div class="ui-card" style="max-width:760px;">
+    <h3 class="card-title mb-4">Datos de la Reserva</h3>
 
-    <div class="mb-3">
-        <label class="form-label">Llave</label>
-        <select id="IdLlave" class="form-select">
-            <option value="">Seleccione una llave</option>
-            @foreach (var item in ViewBag.Llaves)
-            {
-                <option value="@item.Value">@item.Text</option>
-            }
-        </select>
-    </div>
-
-    <div class="mb-3">
-        <label class="form-label">Persona</label>
-        <select id="IdPersona" class="form-select">
-            <option value="">Seleccione una persona</option>
-            @foreach (var item in ViewBag.Personas)
-            {
-                <option value="@item.Value">@item.Text</option>
-            }
-        </select>
-    </div>
-
-    <div class="row">
-        <div class="col-md-6 mb-3">
-            <label class="form-label">Fecha Inicio</label>
-            <input type="datetime-local" id="FechaInicio" class="form-control" />
+    <div class="row g-3">
+        <div class="col-12" id="buscadorLlaveWrap">
+            <label for="buscarLlave" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Llave <span class="text-danger">*</span>
+            </label>
+            <input type="text" id="buscarLlave" class="form-control"
+                   placeholder="Escriba código de llave o ambiente..."
+                   autocomplete="off"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+            <input type="hidden" id="IdLlave" />
+            <div id="resultadosLlave" class="list-group mt-2" style="display:none; max-height:220px; overflow:auto;"></div>
+            <small id="llaveSeleccionada" style="color:#64748b; display:block; margin-top:6px;">Escriba al menos 2 caracteres para buscar.</small>
         </div>
 
-        <div class="col-md-6 mb-3">
-            <label class="form-label">Fecha Fin</label>
-            <input type="datetime-local" id="FechaFin" class="form-control" />
+        <div class="col-12" id="buscadorPersonaWrap">
+            <label for="buscarPersona" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Persona <span class="text-danger">*</span>
+            </label>
+            <input type="text" id="buscarPersona" class="form-control"
+                   placeholder="Escriba CI, nombre o apellido..."
+                   autocomplete="off"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+            <input type="hidden" id="IdPersona" />
+            <div id="resultadosPersona" class="list-group mt-2" style="display:none; max-height:220px; overflow:auto;"></div>
+            <small id="personaSeleccionada" style="color:#64748b; display:block; margin-top:6px;">Escriba al menos 2 caracteres para buscar.</small>
+        </div>
+
+        <div class="col-md-6">
+            <label for="FechaInicio" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Fecha Inicio <span class="text-danger">*</span>
+            </label>
+            <input type="date" id="FechaInicio" class="form-control"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+        </div>
+
+        <div class="col-md-6">
+            <label for="FechaFin" class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Fecha Fin <span class="text-danger">*</span>
+            </label>
+            <input type="date" id="FechaFin" class="form-control"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+        </div>
+
+        <div class="col-12 mt-2">
+            <label class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Modalidad de Reserva
+            </label>
+
+            <div class="d-flex flex-wrap gap-3 mt-1">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="tipoReserva" id="tipoJornadaCompleta" value="jornada" checked />
+                    <label class="form-check-label" for="tipoJornadaCompleta">Jornada completa</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="tipoReserva" id="tipoPorTurnos" value="turnos" />
+                    <label class="form-check-label" for="tipoPorTurnos">Por turnos</label>
+                </div>
+            </div>
+
+            <div id="bloqueTurnos" class="mt-3" style="display:none;">
+                <div id="turnosContainer" class="d-flex flex-wrap gap-2"></div>
+                <small id="turnosHint" style="color:#64748b; display:block; margin-top:8px;">Seleccione uno o más turnos.</small>
+            </div>
+        </div>
+
+        <div class="col-12 d-flex gap-3 mt-2">
+            <button id="btnGuardar" onclick="guardarReserva()" class="btn px-5 py-2"
+                    style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
+                <i class="bi bi-save me-1"></i>Guardar Reserva
+            </button>
+            <a asp-action="Index" class="btn px-4 py-2"
+               style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+                Cancelar
+            </a>
         </div>
     </div>
-
-    <div class="d-flex gap-2 mt-3">
-        <button onclick="guardarReserva()"
-                class="btn px-4 py-2"
-                style="background:#0369a1; color:white; border-radius:12px; font-weight:600;">
-            <i class="bi bi-save me-1"></i>Guardar
-        </button>
-
-        <a asp-action="Index"
-           class="btn px-4 py-2"
-           style="background:#f1f5f9; color:#64748b; border-radius:12px;">
-            Cancelar
-        </a>
-    </div>
-
 </div>
-
-<div id="toast-box" class="position-fixed top-0 end-0 p-3" style="z-index:9999;"></div>
 
 @section Scripts {
 <script>
-
-async function guardarReserva() {
-
-    const model = {
-        IdLlave: document.getElementById("IdLlave").value,
-        IdPersona: document.getElementById("IdPersona").value,
-        FechaInicio: document.getElementById("FechaInicio").value,
-        FechaFin: document.getElementById("FechaFin").value,
-        IdUsuario: 1 // 🔥 luego lo conectamos al login
-    };
-
-    if (!model.IdLlave || !model.IdPersona || !model.FechaInicio || !model.FechaFin) {
-        mostrarToast("Complete todos los campos.", false);
-        return;
+    function debounce(fn, delay = 250) {
+        let timeout;
+        return (...args) => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => fn(...args), delay);
+        };
     }
 
-    const res = await fetch("/api/reservas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(model)
+    function inicializarBuscador({ wrapperId, inputId, hiddenId, listId, selectedId, endpoint, textoInicial }) {
+        const wrapper = document.getElementById(wrapperId);
+        const input = document.getElementById(inputId);
+        const hidden = document.getElementById(hiddenId);
+        const list = document.getElementById(listId);
+        const selected = document.getElementById(selectedId);
+
+        const limpiarResultados = () => {
+            list.innerHTML = '';
+            list.style.display = 'none';
+        };
+
+        const buscar = debounce(async () => {
+            const term = input.value.trim();
+
+            hidden.value = '';
+            selected.textContent = textoInicial;
+
+            if (term.length < 2) {
+                limpiarResultados();
+                return;
+            }
+
+            try {
+                const res = await fetch(`${endpoint}?q=${encodeURIComponent(term)}`);
+                if (!res.ok) throw new Error();
+
+                const data = await res.json();
+
+                if (!data || data.length === 0) {
+                    list.innerHTML = '<div class="list-group-item" style="color:#94a3b8;">Sin resultados</div>';
+                    list.style.display = 'block';
+                    return;
+                }
+
+                list.innerHTML = data.map(item => `
+                    <button type="button" class="list-group-item list-group-item-action"
+                            data-id="${item.id}" data-texto="${item.texto}">
+                        ${item.texto}
+                    </button>
+                `).join('');
+
+                list.style.display = 'block';
+            } catch {
+                list.innerHTML = '<div class="list-group-item" style="color:#991b1b;">Error al buscar</div>';
+                list.style.display = 'block';
+            }
+        }, 250);
+
+        input.addEventListener('input', buscar);
+
+        list.addEventListener('click', (event) => {
+            const btn = event.target.closest('button[data-id]');
+            if (!btn) return;
+
+            hidden.value = btn.dataset.id;
+            input.value = btn.dataset.texto;
+            selected.textContent = `Seleccionado: ${btn.dataset.texto}`;
+            limpiarResultados();
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!wrapper.contains(event.target)) {
+                limpiarResultados();
+            }
+        });
+    }
+
+    async function cargarTurnos() {
+        const container = document.getElementById('turnosContainer');
+
+        try {
+            const res = await fetch('/api/reservas/turnos');
+            if (!res.ok) throw new Error();
+
+            const data = await res.json();
+            const turnos = data.filter(t => !t.esJornadaCompleta);
+
+            if (turnos.length === 0) {
+                container.innerHTML = '<span style="color:#991b1b;">No hay turnos activos configurados.</span>';
+                return;
+            }
+
+            container.innerHTML = turnos.map(t => `
+                <label class="d-flex align-items-center gap-2 px-3 py-2"
+                       style="border:1px solid #e2e8f0; border-radius:12px; background:#f8fafc; cursor:pointer;">
+                    <input type="checkbox" class="form-check-input m-0" name="turnos" value="${t.idTurno}" />
+                    <span style="font-weight:600; color:#334155;">${t.nombre}</span>
+                    <small style="color:#64748b;">(${t.horaInicio} - ${t.horaFin})</small>
+                </label>
+            `).join('');
+        } catch {
+            container.innerHTML = '<span style="color:#991b1b;">Error al cargar turnos.</span>';
+        }
+    }
+
+    function actualizarModoTurnos() {
+        const porTurnos = document.getElementById('tipoPorTurnos').checked;
+        const bloqueTurnos = document.getElementById('bloqueTurnos');
+        bloqueTurnos.style.display = porTurnos ? '' : 'none';
+
+        if (!porTurnos) {
+            document.querySelectorAll('input[name="turnos"]').forEach(c => c.checked = false);
+        }
+    }
+
+    async function guardarReserva() {
+        const idLlave = parseInt(document.getElementById('IdLlave').value);
+        const idPersona = parseInt(document.getElementById('IdPersona').value);
+        const fechaInicio = document.getElementById('FechaInicio').value;
+        const fechaFin = document.getElementById('FechaFin').value;
+        const jornadaCompleta = document.getElementById('tipoJornadaCompleta').checked;
+        const idsTurnos = Array.from(document.querySelectorAll('input[name="turnos"]:checked'))
+            .map(x => parseInt(x.value));
+
+        if (!idLlave || !idPersona || !fechaInicio || !fechaFin) {
+            notify('Complete todos los campos obligatorios.', false);
+            return;
+        }
+
+        if (new Date(fechaFin) < new Date(fechaInicio)) {
+            notify('La fecha fin debe ser mayor o igual a la fecha inicio.', false);
+            return;
+        }
+
+        if (!jornadaCompleta && idsTurnos.length === 0) {
+            notify('Seleccione al menos un turno.', false);
+            return;
+        }
+
+        const model = {
+            IdLlave: idLlave,
+            IdPersona: idPersona,
+            FechaInicio: fechaInicio,
+            FechaFin: fechaFin,
+            JornadaCompleta: jornadaCompleta,
+            IdsTurnos: idsTurnos,
+            IdUsuario: 1
+        };
+
+        const btn = document.getElementById('btnGuardar');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando…';
+
+        try {
+            const res = await fetch('/api/reservas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(model)
+            });
+
+            const json = await res.json();
+            notify(json.mensaje, !!json.exito);
+
+            if (json.exito) {
+                setTimeout(() => {
+                    window.location.href = '/Reservas';
+                }, 1200);
+                return;
+            }
+        } catch {
+            notify('Error de conexión. Intente nuevamente.', false);
+        }
+
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-save me-1"></i>Guardar Reserva';
+    }
+
+    function notify(msg, exito) {
+        if (window.AppUi?.notify) {
+            window.AppUi.notify(msg, { type: exito ? 'success' : 'error' });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        inicializarBuscador({
+            wrapperId: 'buscadorLlaveWrap',
+            inputId: 'buscarLlave',
+            hiddenId: 'IdLlave',
+            listId: 'resultadosLlave',
+            selectedId: 'llaveSeleccionada',
+            endpoint: '/Reservas/BuscarLlaves',
+            textoInicial: 'Escriba al menos 2 caracteres para buscar.'
+        });
+
+        inicializarBuscador({
+            wrapperId: 'buscadorPersonaWrap',
+            inputId: 'buscarPersona',
+            hiddenId: 'IdPersona',
+            listId: 'resultadosPersona',
+            selectedId: 'personaSeleccionada',
+            endpoint: '/Reservas/BuscarPersonas',
+            textoInicial: 'Escriba al menos 2 caracteres para buscar.'
+        });
+
+        await cargarTurnos();
+
+        document.getElementById('tipoJornadaCompleta').addEventListener('change', actualizarModoTurnos);
+        document.getElementById('tipoPorTurnos').addEventListener('change', actualizarModoTurnos);
+        actualizarModoTurnos();
     });
-
-    const json = await res.json();
-
-    mostrarToast(json.mensaje, json.exito);
-
-    if (json.exito) {
-        setTimeout(() => {
-            window.location.href = "/Reservas";
-        }, 1200);
-    }
-}
-
-function mostrarToast(msg, exito) {
-    const id = 'toast-' + Date.now();
-    const color = exito ? '#dcfce7' : '#fee2e2';
-    const textColor = exito ? '#166534' : '#991b1b';
-
-    document.getElementById('toast-box').insertAdjacentHTML('beforeend', `
-        <div id="${id}" class="toast show"
-             style="background:${color}; color:${textColor};
-                    border:none; border-radius:12px; padding:12px; margin-bottom:8px;">
-            ${msg}
-        </div>`);
-
-    setTimeout(() => document.getElementById(id)?.remove(), 4000);
-}
-
 </script>
 }

@@ -69,37 +69,82 @@
                     <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
                 </div>
                 <h5 class="card-title mb-2">Inventario de Llaves</h5>
-                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Estado actual de cada llave, historial de préstamos y último solicitante.</p>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Estado actual de cada llave e historial de uso.</p>
             </div>
         </a>
     </div>
 
     <div class="col-lg-4 col-md-6">
-        <a asp-controller="Reportes" asp-action="PrestamosVencidos" class="report-card-link">
+        <a asp-controller="Reportes" asp-action="CumplimientoDevoluciones" class="report-card-link">
             <div class="ui-card report-card h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
-                    <div class="report-icon" style="background:#fee2e2; color:#dc2626;">
-                        <i class="bi bi-exclamation-triangle"></i>
+                    <div class="report-icon" style="background:#e0f2fe; color:#075985;">
+                        <i class="bi bi-clipboard2-check"></i>
                     </div>
                     <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
                 </div>
-                <h5 class="card-title mb-2">Préstamos Vencidos</h5>
-                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Préstamos activos cuya fecha de devolución ya fue superada.</p>
+                <h5 class="card-title mb-2">Cumplimiento de Devoluciones</h5>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Evalúa SLA de devoluciones, retrasos y casos vencidos sin devolución.</p>
             </div>
         </a>
     </div>
 
     <div class="col-lg-4 col-md-6">
-        <a asp-controller="Reportes" asp-action="ActividadAmbiente" class="report-card-link">
+        <a asp-controller="Reportes" asp-action="OcupacionTurnos" class="report-card-link">
             <div class="ui-card report-card h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
-                    <div class="report-icon" style="background:#fef3c7; color:#92400e;">
-                        <i class="bi bi-building"></i>
+                    <div class="report-icon" style="background:#cffafe; color:#0f766e;">
+                        <i class="bi bi-grid-3x3-gap"></i>
                     </div>
                     <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
                 </div>
-                <h5 class="card-title mb-2">Actividad por Ambiente</h5>
-                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Préstamos y reservas consolidados por ambiente con promedio de uso.</p>
+                <h5 class="card-title mb-2">Ocupación por Turnos</h5>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Mapa de calor de demanda por día y turno para optimizar disponibilidad.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-lg-4 col-md-6">
+        <a asp-controller="Reportes" asp-action="DesempenoOperadores" class="report-card-link">
+            <div class="ui-card report-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div class="report-icon" style="background:#ecfccb; color:#3f6212;">
+                        <i class="bi bi-person-badge"></i>
+                    </div>
+                    <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
+                </div>
+                <h5 class="card-title mb-2">Desempeño por Operador</h5>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Compara productividad, cumplimiento y calidad por operador.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-lg-4 col-md-6">
+        <a asp-controller="Reportes" asp-action="RiesgoLlaves" class="report-card-link">
+            <div class="ui-card report-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div class="report-icon" style="background:#fee2e2; color:#b91c1c;">
+                        <i class="bi bi-shield-exclamation"></i>
+                    </div>
+                    <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
+                </div>
+                <h5 class="card-title mb-2">Riesgo por Llave</h5>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Identifica llaves críticas por alertas, vencimientos y sobreuso.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-lg-4 col-md-6">
+        <a asp-controller="Reportes" asp-action="SeguridadTrazabilidad" class="report-card-link">
+            <div class="ui-card report-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div class="report-icon" style="background:#e2e8f0; color:#334155;">
+                        <i class="bi bi-shield-lock"></i>
+                    </div>
+                    <i class="bi bi-arrow-right" style="color:#94a3b8;"></i>
+                </div>
+                <h5 class="card-title mb-2">Seguridad y Trazabilidad</h5>
+                <p class="mb-0" style="color:#64748b; font-size:0.9rem;">Monitorea intentos de acceso, auditoría y patrones de riesgo.</p>
             </div>
         </a>
     </div>

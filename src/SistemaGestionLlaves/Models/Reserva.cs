@@ -24,4 +24,5 @@ public class Reserva
     public Llave Llave { get; set; } = null!;
     public Persona Persona { get; set; } = null!;
     public Usuario Usuario { get; set; } = null!;
+    public ICollection<ReservaTurno> ReservaTurnos { get; set; } = new List<ReservaTurno>();
 }

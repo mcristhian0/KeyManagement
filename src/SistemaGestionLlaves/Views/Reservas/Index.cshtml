@@ -19,15 +19,37 @@
     </a>
 </div>
 
-<!-- Toast -->
-<div id="toast-box" class="position-fixed top-0 end-0 p-3" style="z-index:9999;"></div>
-
 <!-- Filtros -->
 <div class="ui-card mb-4">
     <div class="row g-3 align-items-end">
-        <div class="col-md-4">
+        <div class="col-lg-5">
             <label class="form-label fw-600"
-                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase;">
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Buscar
+            </label>
+            <div class="input-group" style="border-radius:12px; overflow:hidden;">
+                <span class="input-group-text" style="background:#f8fafc; border-color:#e2e8f0; color:#94a3b8;">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input id="filtroBusqueda" type="text" class="form-control"
+                       placeholder="Nombre o CI de persona..."
+                       autocomplete="off"
+                       style="border-color:#e2e8f0; background:#f8fafc;" />
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-md-4">
+            <label class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Fecha
+            </label>
+            <input id="filtroFecha" type="date" class="form-control"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+        </div>
+
+        <div class="col-lg-2 col-md-4">
+            <label class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
                 Estado
             </label>
             <select id="filtroEstado" class="form-select"
@@ -40,15 +62,13 @@
             </select>
         </div>
 
-        <div class="col-md-4 d-flex gap-2">
-            <button onclick="cargarReservas()" class="btn px-4 py-2"
-                    style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
+        <div class="col-lg-2 col-md-12 filter-actions">
+            <button onclick="aplicarFiltrosReservas()" class="btn filter-btn filter-btn-primary">
                 <i class="bi bi-funnel me-1"></i>Filtrar
             </button>
 
-            <button onclick="document.getElementById('filtroEstado').value=''; cargarReservas();"
-                    class="btn px-4 py-2"
-                    style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+            <button onclick="limpiarFiltrosReservas()"
+                    class="btn filter-btn filter-btn-secondary">
                 <i class="bi bi-x-circle me-1"></i>Limpiar
             </button>
         </div>
@@ -80,6 +100,7 @@
                     <th>Persona</th>
                     <th>Fecha Inicio</th>
                     <th>Fecha Fin</th>
+                    <th>Turnos</th>
                     <th>Estado</th>
                     <th style="text-align:right;">Acciones</th>
                 </tr>
@@ -105,19 +126,71 @@
     }
 
     function fmtFecha(f) {
-        return new Date(f).toLocaleString('es-BO', { dateStyle:'short', timeStyle:'short' });
+        return new Date(f).toLocaleDateString('es-BO');
+    }
+
+    function construirQueryReservas() {
+        const estado = document.getElementById('filtroEstado').value;
+        const q = document.getElementById('filtroBusqueda').value.trim();
+        const fecha = document.getElementById('filtroFecha').value;
+
+        const params = new URLSearchParams();
+
+        if (estado) params.set('estado', estado);
+        if (q) params.set('q', q);
+        if (fecha) params.set('fecha', fecha);
+
+        return params.toString();
+    }
+
+    function aplicarFiltrosReservas() {
+        cargarReservas();
+    }
+
+    function limpiarFiltrosReservas() {
+        document.getElementById('filtroEstado').value = '';
+        document.getElementById('filtroBusqueda').value = '';
+        document.getElementById('filtroFecha').value = '';
+        cargarReservas();
+    }
+
+    function resumenTurnos(turnos) {
+        if (!turnos || turnos.length === 0) {
+            return '<span style="color:#94a3b8;">Sin detalle</span>';
+        }
+
+        const turnosUnicos = [...new Set(turnos
+            .map(t => (t.nombreTurno || '').trim())
+            .filter(Boolean))];
+
+        if (turnosUnicos.length === 0) {
+            return '<span style="color:#94a3b8;">Sin detalle</span>';
+        }
+
+        return turnosUnicos
+            .map(nombre => `<span class="status-badge me-1" style="background:#f1f5f9; color:#334155;">${nombre}</span>`)
+            .join('');
     }
 
     async function cargarReservas() {
-        const estado = document.getElementById('filtroEstado').value;
-        const url = `/api/reservas${estado ? '?estado=' + estado : ''}`;
+        const query = construirQueryReservas();
+        const url = `/api/reservas${query ? '?' + query : ''}`;
 
         document.getElementById('loadingSpinner').style.display = '';
         document.getElementById('tablaWrapper').style.display = 'none';
         document.getElementById('emptyState').style.display = 'none';
 
-        const res = await fetch(url);
-        const data = await res.json();
+        let data = [];
+
+        try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('Error al obtener reservas');
+            data = await res.json();
+        } catch {
+            document.getElementById('loadingSpinner').style.display = 'none';
+            notify('No se pudo cargar la lista de reservas.', false);
+            return;
+        }
 
         document.getElementById('loadingSpinner').style.display = 'none';
         document.getElementById('totalResultados').textContent = `${data.length} resultado(s)`;
@@ -132,26 +205,34 @@
             <tr>
                 <td>#${r.idReserva}</td>
                 <td><strong>${r.llave ?? '—'}</strong></td>
-                <td>${r.persona ?? '—'}</td>
+                <td>
+                    <div>${r.persona ?? '—'}</div>
+                    <div style="color:#94a3b8; font-size:0.75rem;">CI: ${r.personaCi ?? '—'}</div>
+                </td>
                 <td>${fmtFecha(r.fechaInicio)}</td>
                 <td>${fmtFecha(r.fechaFin)}</td>
+                <td>${resumenTurnos(r.turnos)}</td>
                 <td>${estadoBadge(r.estado)}</td>
                 <td class="text-end">
-                    ${r.estado === 'P' ? `
-                     <div class="d-flex gap-2 justify-content-end">
-                         <button onclick="confirmarReserva(${r.idReserva})"
-                                  class="btn btn-sm"
-                                  style="background:#e0f2fe; color:#0369a1; border:none; border-radius:8px;">
-                               <i class="bi bi-check-lg"></i>
-                         </button>
+                    <div class="d-flex gap-2 justify-content-end">
+                        ${r.estado === 'P' ? `
+                            <button onclick="confirmarReserva(${r.idReserva})"
+                                    class="btn btn-sm"
+                                    title="Confirmar"
+                                    style="background:#e0f2fe; color:#0369a1; border:none; border-radius:8px;">
+                                <i class="bi bi-check-lg"></i>
+                            </button>
+                        ` : ''}
 
-                         <button onclick="cancelarReserva(${r.idReserva})"
-                                   class="btn btn-sm"
-                                   style="background:#fee2e2; color:#991b1b; border:none; border-radius:8px;">
+                        ${r.estado !== 'X' ? `
+                            <button onclick="cancelarReserva(${r.idReserva})"
+                                    class="btn btn-sm"
+                                    title="Cancelar"
+                                    style="background:#fee2e2; color:#991b1b; border:none; border-radius:8px;">
                                 <i class="bi bi-x-lg"></i>
-                         </button>
-                     </div>
-                 ` : ''}
+                            </button>
+                        ` : ''}
+                    </div>
                 </td>
             </tr>
         `).join('');
@@ -162,39 +243,40 @@
     async function confirmarReserva(id) {
     const res = await fetch(`/api/reservas/${id}/confirmar`, { method: 'PATCH' });
     const json = await res.json();
-    mostrarToast(json.mensaje, json.exito);
+    notify(json.mensaje, json.exito);
     if (json.exito) cargarReservas();
     }
 
     async function cancelarReserva(id) {
     const res = await fetch(`/api/reservas/${id}/cancelar`, { method: 'PATCH' });
     const json = await res.json();
-    mostrarToast(json.mensaje, json.exito);
+    notify(json.mensaje, json.exito);
     if (json.exito) cargarReservas();
     }
 
-    function mostrarToast(msg, exito) {
-    const id = 'toast-' + Date.now();
-    const color = exito ? '#dcfce7' : '#fee2e2';
-    const textColor = exito ? '#166534' : '#991b1b';
-    const icon = exito ? 'check-circle-fill' : 'exclamation-circle-fill';
-
-    const box = document.getElementById('toast-box');
-    box.insertAdjacentHTML('beforeend', `
-        <div id="${id}" class="toast show align-items-center"
-             style="background:${color}; color:${textColor}; border:none; border-radius:12px; min-width:280px; margin-bottom:8px;">
-            <div class="d-flex align-items-center gap-2 p-3">
-                <i class="bi bi-${icon}"></i>
-                <span>${msg}</span>
-                <button type="button" class="btn-close ms-auto"
-                        onclick="this.closest('.toast').remove()"></button>
-            </div>
-        </div>`);
-
-    setTimeout(() => document.getElementById(id)?.remove(), 4000);
+    function notify(msg, exito) {
+    if (window.AppUi?.notify) {
+        window.AppUi.notify(msg, { type: exito ? 'success' : 'error' });
+    }
    }
 
-    document.addEventListener('DOMContentLoaded', cargarReservas);
+    document.addEventListener('DOMContentLoaded', () => {
+        const inputBusqueda = document.getElementById('filtroBusqueda');
+        const inputFecha = document.getElementById('filtroFecha');
+        const selectEstado = document.getElementById('filtroEstado');
+
+        inputBusqueda.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                cargarReservas();
+            }
+        });
+
+        inputFecha.addEventListener('change', cargarReservas);
+        selectEstado.addEventListener('change', cargarReservas);
+
+        cargarReservas();
+    });
 
   </script>
 }

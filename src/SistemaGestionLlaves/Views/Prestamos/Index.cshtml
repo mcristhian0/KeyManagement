@@ -17,13 +17,31 @@
     </a>
 </div>
 
-<!-- Toast -->
-<div id="toast-box" class="position-fixed top-0 end-0 p-3" style="z-index:9999;"></div>
-
 <!-- Filtros -->
 <div class="ui-card mb-4">
     <div class="row g-3 align-items-end">
-        <div class="col-md-4">
+        <div class="col-lg-5">
+            <label class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                Buscar
+            </label>
+            <div class="input-group" style="border-radius:12px; overflow:hidden;">
+                <span class="input-group-text" style="background:#f8fafc; border-color:#e2e8f0; color:#94a3b8;">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input id="filtroBusqueda" type="text" class="form-control"
+                       placeholder="Nombre, CI, llave o ambiente..."
+                       autocomplete="off"
+                       style="border-color:#e2e8f0; background:#f8fafc;" />
+            </div>
+        </div>
+        <div class="col-lg-3 col-md-4">
+            <label class="form-label fw-600"
+                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Fecha</label>
+            <input id="filtroFecha" type="date" class="form-control"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+        </div>
+        <div class="col-lg-2 col-md-4">
             <label class="form-label fw-600"
                    style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Estado</label>
             <select id="filtroEstado" class="form-select"
@@ -35,14 +53,12 @@
                 <option value="C">Cancelado</option>
             </select>
         </div>
-        <div class="col-md-4 d-flex gap-2">
-            <button onclick="cargarPrestamos()" class="btn px-4 py-2"
-                    style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
+        <div class="col-lg-2 col-md-12 filter-actions">
+            <button onclick="aplicarFiltrosPrestamo()" class="btn filter-btn filter-btn-primary">
                 <i class="bi bi-funnel me-1"></i>Filtrar
             </button>
-            <button onclick="document.getElementById('filtroEstado').value=''; cargarPrestamos();"
-                    class="btn px-4 py-2"
-                    style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+            <button onclick="limpiarFiltrosPrestamo()"
+                    class="btn filter-btn filter-btn-secondary">
                 <i class="bi bi-x-circle me-1"></i>Limpiar
             </button>
         </div>
@@ -134,9 +150,34 @@
         return new Date(f).toLocaleString('es-BO', { dateStyle:'short', timeStyle:'short' });
     }
 
-    async function cargarPrestamos() {
+    function construirQueryPrestamos() {
         const estado = document.getElementById('filtroEstado').value;
-        const url = `/api/prestamos${estado ? '?estado=' + estado : ''}`;
+        const q = document.getElementById('filtroBusqueda').value.trim();
+        const fecha = document.getElementById('filtroFecha').value;
+
+        const params = new URLSearchParams();
+
+        if (estado) params.set('estado', estado);
+        if (q) params.set('q', q);
+        if (fecha) params.set('fecha', fecha);
+
+        return params.toString();
+    }
+
+    function aplicarFiltrosPrestamo() {
+        cargarPrestamos();
+    }
+
+    function limpiarFiltrosPrestamo() {
+        document.getElementById('filtroEstado').value = '';
+        document.getElementById('filtroBusqueda').value = '';
+        document.getElementById('filtroFecha').value = '';
+        cargarPrestamos();
+    }
+
+    async function cargarPrestamos() {
+        const query = construirQueryPrestamos();
+        const url = `/api/prestamos${query ? '?' + query : ''}`;
 
         document.getElementById('loadingSpinner').style.display = '';
         document.getElementById('tablaWrapper').style.display = 'none';
@@ -165,10 +206,16 @@
                                         display:flex; align-items:center; justify-content:center; color:#0369a1;">
                                 <i class="bi bi-key"></i>
                             </div>
-                            <span class="fw-bold" style="color:#0f172a;">${p.llave?.codigo ?? '—'}</span>
+                            <div>
+                                <span class="fw-bold" style="color:#0f172a;">${p.llave?.codigo ?? '—'}</span>
+                                <div style="color:#94a3b8; font-size:0.75rem;">${p.llave?.ambiente ?? 'Sin ambiente'}</div>
+                            </div>
                         </div>
                     </td>
-                    <td style="color:#334155;">${p.persona?.nombre ?? '—'}</td>
+                    <td>
+                        <div style="color:#334155;">${p.persona?.nombre ?? '—'}</div>
+                        <div style="color:#94a3b8; font-size:0.75rem;">CI: ${p.persona?.ci ?? '—'}</div>
+                    </td>
                     <td style="color:#334155; font-size:0.875rem;">${fmtFecha(p.fechaHoraPrestamo)}</td>
                     <td style="color:#334155; font-size:0.875rem;">${fmtFecha(p.fechaHoraDevolucionEsperada)}</td>
                     <td>${estadoBadge(p.estado)}</td>
@@ -188,7 +235,7 @@
             document.getElementById('tablaWrapper').style.display = '';
         } catch (err) {
             document.getElementById('loadingSpinner').style.display = 'none';
-            mostrarToast('Error al cargar préstamos: ' + err.message, false);
+            notify('Error al cargar préstamos: ' + err.message, false);
         }
     }
 
@@ -203,31 +250,35 @@
         try {
             const res = await fetch(`/api/prestamos/${idParaDevolver}/devolver`, { method: 'PATCH' });
             const json = await res.json();
-            mostrarToast(json.mensaje, json.exito);
+            notify(json.mensaje, json.exito);
             if (json.exito) cargarPrestamos();
         } catch {
-            mostrarToast('Error de conexión al registrar devolución.', false);
+            notify('Error de conexión al registrar devolución.', false);
         }
     });
 
-    function mostrarToast(msg, exito) {
-        const id = 'toast-' + Date.now();
-        const color = exito ? '#dcfce7' : '#fee2e2';
-        const textColor = exito ? '#166534' : '#991b1b';
-        const icon = exito ? 'check-circle-fill' : 'exclamation-circle-fill';
-        const box = document.getElementById('toast-box');
-        box.insertAdjacentHTML('beforeend', `
-            <div id="${id}" class="toast show align-items-center"
-                 style="background:${color}; color:${textColor}; border:none; border-radius:12px; min-width:280px; margin-bottom:8px;">
-                <div class="d-flex align-items-center gap-2 p-3">
-                    <i class="bi bi-${icon}"></i>
-                    <span>${msg}</span>
-                    <button type="button" class="btn-close ms-auto" onclick="this.closest('.toast').remove()"></button>
-                </div>
-            </div>`);
-        setTimeout(() => document.getElementById(id)?.remove(), 4000);
+    function notify(msg, exito) {
+        if (window.AppUi?.notify) {
+            window.AppUi.notify(msg, { type: exito ? 'success' : 'error' });
+        }
     }
 
-    document.addEventListener('DOMContentLoaded', cargarPrestamos);
+    document.addEventListener('DOMContentLoaded', () => {
+        const inputBusqueda = document.getElementById('filtroBusqueda');
+        const inputFecha = document.getElementById('filtroFecha');
+        const selectEstado = document.getElementById('filtroEstado');
+
+        inputBusqueda.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                cargarPrestamos();
+            }
+        });
+
+        inputFecha.addEventListener('change', cargarPrestamos);
+        selectEstado.addEventListener('change', cargarPrestamos);
+
+        cargarPrestamos();
+    });
 </script>
 }

@@ -93,3 +93,11 @@ coverage/
 # Misc
 .fake/
 .fake
+
+# Excluir documentación y empaquetados para entrega personal
+README.md
+docs/Documentacion.txt
+docs/DIAGRAMA*.md
+docs/*.txt
+docs/*.md
+*.rar

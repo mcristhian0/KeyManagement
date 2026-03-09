@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 
 namespace SistemaGestionLlaves.Controllers;
 
@@ -10,6 +12,7 @@ namespace SistemaGestionLlaves.Controllers;
 /// Controlador MVC para las vistas de gestión de Llaves.
 /// Rutas: /Llaves
 /// </summary>
+[Authorize(Roles = AppRoles.AdminOrOperador)]
 public class LlavesViewController : Controller
 {
     private readonly ApplicationDbContext _context;
@@ -67,10 +70,72 @@ public class LlavesViewController : Controller
     // GET: Llaves/Create
     public IActionResult Create()
     {
-        ViewData["IdAmbiente"] = new SelectList(
-            _context.Ambientes.Where(a => a.Estado == "A").OrderBy(a => a.Nombre),
-            "IdAmbiente", "Nombre");
         return View();
+    }
+
+    // GET: Llaves/BuscarAmbientes?q=...
+    [HttpGet]
+    public async Task<IActionResult> BuscarAmbientes(string? q, int take = 15)
+    {
+        q = q?.Trim();
+        if (string.IsNullOrWhiteSpace(q) || q.Length < 2)
+            return Ok(Array.Empty<object>());
+
+        take = Math.Clamp(take, 1, 30);
+        var pattern = $"%{q}%";
+        var normalizedTerm = NormalizarTextoBusqueda(q);
+
+        var ambientes = await _context.Ambientes
+            .AsNoTracking()
+            .Where(a => a.Estado == "A" &&
+                        (EF.Functions.ILike(a.Nombre, pattern) ||
+                         EF.Functions.ILike(a.Codigo, pattern) ||
+                         a.Codigo.ToLower().Contains(normalizedTerm) ||
+                         a.Nombre.ToLower()
+                             .Replace("á", "a")
+                             .Replace("é", "e")
+                             .Replace("í", "i")
+                             .Replace("ó", "o")
+                             .Replace("ú", "u")
+                             .Replace("ü", "u")
+                             .Replace("ñ", "n")
+                             .Contains(normalizedTerm) ||
+                         (a.Ubicacion != null &&
+                            (EF.Functions.ILike(a.Ubicacion, pattern) ||
+                             a.Ubicacion.ToLower()
+                                 .Replace("á", "a")
+                                 .Replace("é", "e")
+                                 .Replace("í", "i")
+                                 .Replace("ó", "o")
+                                 .Replace("ú", "u")
+                                 .Replace("ü", "u")
+                                 .Replace("ñ", "n")
+                                 .Contains(normalizedTerm)))))
+            .OrderBy(a => a.Nombre)
+            .ThenBy(a => a.Codigo)
+            .Take(take)
+            .Select(a => new
+            {
+                id = a.IdAmbiente,
+                texto = $"{a.Nombre} ({a.Codigo})"
+            })
+            .ToListAsync();
+
+        return Ok(ambientes);
+    }
+
+    private static string NormalizarTextoBusqueda(string texto)
+    {
+        return (texto ?? string.Empty)
+            .Trim()
+            .ToLowerInvariant()
+            .Replace("á", "a")
+            .Replace("é", "e")
+            .Replace("í", "i")
+            .Replace("ó", "o")
+            .Replace("ú", "u")
+            .Replace("ü", "u")
+            .Replace("ñ", "n");
     }
 
     // POST: Llaves/Create
@@ -78,13 +143,21 @@ public class LlavesViewController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create([Bind("Codigo,NumCopias,IdAmbiente,EsMaestra,Observaciones")] Llave llave)
     {
+        var codigoNormalizado = (llave.Codigo ?? string.Empty).Trim().ToUpperInvariant();
+
+        if (llave.IdAmbiente <= 0 || !await _context.Ambientes.AnyAsync(a => a.IdAmbiente == llave.IdAmbiente && a.Estado == "A"))
+            ModelState.AddModelError(nameof(Llave.IdAmbiente), "Debe seleccionar un ambiente válido.");
+
         // Verificar código único
-        if (await _context.Llaves.AnyAsync(l => l.Codigo == llave.Codigo.ToUpper()))
+        if (await _context.Llaves.AnyAsync(l => l.Codigo == codigoNormalizado))
             ModelState.AddModelError("Codigo", "Ya existe una llave con este código.");
 
         if (ModelState.IsValid)
         {
-            llave.Codigo = llave.Codigo.Trim().ToUpper();
+            llave.Codigo = codigoNormalizado;
+            llave.Observaciones = string.IsNullOrWhiteSpace(llave.Observaciones)
+                ? null
+                : llave.Observaciones.Trim();
             llave.Estado = "D"; // Disponible por defecto
             _context.Add(llave);
             await _context.SaveChangesAsync();
@@ -92,9 +165,7 @@ public class LlavesViewController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        ViewData["IdAmbiente"] = new SelectList(
-            _context.Ambientes.Where(a => a.Estado == "A").OrderBy(a => a.Nombre),
-            "IdAmbiente", "Nombre", llave.IdAmbiente);
+        ViewData["AmbienteSeleccionadoTexto"] = await ObtenerTextoAmbienteAsync(llave.IdAmbiente);
         return View(llave);
     }
 
@@ -190,5 +261,17 @@ public class LlavesViewController : Controller
 
         await _context.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<string> ObtenerTextoAmbienteAsync(int idAmbiente)
+    {
+        if (idAmbiente <= 0)
+            return string.Empty;
+
+        return await _context.Ambientes
+            .AsNoTracking()
+            .Where(a => a.IdAmbiente == idAmbiente)
+            .Select(a => $"{a.Nombre} ({a.Codigo})")
+            .FirstOrDefaultAsync() ?? string.Empty;
     }
 }

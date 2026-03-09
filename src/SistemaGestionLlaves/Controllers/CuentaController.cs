@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
+using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 using System.Security.Claims;
 
 namespace SistemaGestionLlaves.Controllers;
@@ -46,6 +48,7 @@ public class CuentaController : Controller
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
+            await RegistrarIntentoAccesoAsync(username, false);
             ViewBag.Error = "Debe ingresar usuario y contraseña.";
             return View();
         }
@@ -56,25 +59,52 @@ public class CuentaController : Controller
             .Include(u => u.Persona)
             .FirstOrDefaultAsync(u => u.NombreUsuario == username && u.Estado == "A");
 
-        // Mensaje genérico para no revelar si el usuario existe
-        if (usuario == null || !BCrypt.Net.BCrypt.Verify(password, usuario.PasswordHash))
+        bool passwordValida = false;
+
+        if (usuario != null)
         {
+            try
+            {
+                passwordValida = BCrypt.Net.BCrypt.Verify(password, usuario.PasswordHash);
+            }
+            catch (BCrypt.Net.SaltParseException)
+            {
+                passwordValida = false;
+            }
+        }
+
+        // Mensaje genérico para no revelar si el usuario existe
+        if (usuario == null || !passwordValida)
+        {
+            await RegistrarIntentoAccesoAsync(username, false);
             ViewBag.Error = "Usuario o contraseña incorrectos.";
             return View();
         }
 
         // Crear claims para la sesión
+        var rolAplicacion = AppRoles.Normalize(usuario.Rol.Nombre);
+        if (string.IsNullOrWhiteSpace(rolAplicacion))
+        {
+            await RegistrarIntentoAccesoAsync(username, false);
+            ViewBag.Error = "El usuario no tiene un rol válido configurado.";
+            return View();
+        }
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, usuario.IdUsuario.ToString()),
             new(ClaimTypes.Name,           usuario.NombreUsuario),
-            new(ClaimTypes.Role,           usuario.Rol.Nombre),
+            new(ClaimTypes.Role,           rolAplicacion),
+            new("RolOriginal",            usuario.Rol.Nombre),
             new("NombreCompleto",          $"{usuario.Persona.Nombres} {usuario.Persona.Apellidos}"),
             new("IdPersona",               usuario.IdPersona.ToString())
         };
 
         var identidad = new ClaimsIdentity(claims, "CookieAuth");
         await HttpContext.SignInAsync("CookieAuth", new ClaimsPrincipal(identidad));
+
+        await RegistrarIntentoAccesoAsync(usuario.NombreUsuario, true);
+        await RegistrarAuditoriaSeguridadAsync("LOGIN", usuario.IdUsuario, usuario.NombreUsuario, true);
 
         return RedirectToLocal(returnUrl);
     }
@@ -84,6 +114,10 @@ public class CuentaController : Controller
     // -------------------------------------------------------
     public async Task<IActionResult> Logout()
     {
+        var idUsuario = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (int?)null;
+        var nombreUsuario = User.Identity?.Name ?? "desconocido";
+
+        await RegistrarAuditoriaSeguridadAsync("LOGOUT", idUsuario, nombreUsuario, true);
         await HttpContext.SignOutAsync("CookieAuth");
         return RedirectToAction("Login", "Cuenta");
     }
@@ -102,5 +136,60 @@ public class CuentaController : Controller
             return Redirect(returnUrl);
 
         return RedirectToAction("Index", "Home");
+    }
+
+    private async Task RegistrarIntentoAccesoAsync(string? username, bool exitoso)
+    {
+        try
+        {
+            _context.IntentosAcceso.Add(new IntentoAcceso
+            {
+                NombreUsuario = string.IsNullOrWhiteSpace(username) ? "(sin usuario)" : username.Trim(),
+                FechaHora = DateTime.UtcNow,
+                Ip = ObtenerIpCliente(),
+                Exitoso = exitoso
+            });
+
+            await _context.SaveChangesAsync();
+        }
+        catch
+        {
+            // Evita que una falla en trazabilidad bloquee el flujo de autenticación.
+        }
+    }
+
+    private async Task RegistrarAuditoriaSeguridadAsync(string operacion, int? idUsuario, string? username, bool exito)
+    {
+        try
+        {
+            _context.Auditorias.Add(new Auditoria
+            {
+                TablaAfectada = "Usuario",
+                Operacion = operacion,
+                IdRegistro = null,
+                IdUsuario = idUsuario,
+                FechaHora = DateTime.UtcNow,
+                DatosNuevos = $"{{\"usuario\":\"{(username ?? "desconocido")}\",\"resultado\":\"{(exito ? "OK" : "FAIL")}\"}}"
+            });
+
+            await _context.SaveChangesAsync();
+        }
+        catch
+        {
+            // Evita que una falla en trazabilidad bloquee el flujo de autenticación.
+        }
+    }
+
+    private string? ObtenerIpCliente()
+    {
+        var forwarded = Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(forwarded))
+        {
+            var partes = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (partes.Length > 0)
+                return partes[0];
+        }
+
+        return HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 }

@@ -17,69 +17,93 @@
     </a>
 </div>
 
-<!-- Toast -->
-<div id="toast-box" class="position-fixed top-0 end-0 p-3" style="z-index:9999;"></div>
-
 <!-- Formulario -->
 <div class="ui-card" style="max-width:680px;">
     <h3 class="card-title mb-4">Datos del Préstamo</h3>
 
-    <div id="alertMsg" class="alert d-flex align-items-center gap-2 mb-4"
-         style="display:none !important; border:none; border-radius:12px;"></div>
-
     <div class="row g-3">
 
-        <!-- Llave -->
-        <div class="col-12">
-            <label for="idLlave" class="form-label fw-600"
+        <!-- Llave (búsqueda incremental) -->
+        <div class="col-12" id="buscadorLlaveWrap">
+            <label for="buscarLlave" class="form-label fw-600"
                    style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
                 Llave <span class="text-danger">*</span>
             </label>
-            <select id="idLlave" class="form-select"
-                    style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
-                <option value="">-- Seleccione una llave disponible --</option>
-                @foreach (var item in (Microsoft.AspNetCore.Mvc.Rendering.SelectList)ViewData["Llaves"]!)
-                {
-                    <option value="@item.Value">@item.Text</option>
-                }
-            </select>
+            <input type="text" id="buscarLlave" class="form-control"
+                   placeholder="Escriba código de llave o ambiente..."
+                   autocomplete="off"
+                   style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+            <input type="hidden" id="idLlave" />
+            <div id="resultadosLlave" class="list-group mt-2" style="display:none; max-height:220px; overflow:auto;"></div>
+            <small id="llaveSeleccionada" style="color:#64748b; display:block; margin-top:6px;">Escriba al menos 2 caracteres para buscar.</small>
         </div>
 
-        <!-- Persona -->
-        <div class="col-12">
-            <label for="idPersona" class="form-label fw-600"
+        <!-- Persona (búsqueda incremental) -->
+        <div class="col-12" id="buscadorPersonaWrap">
+            <label for="buscarPersona" class="form-label fw-600"
                    style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
                 Persona <span class="text-danger">*</span>
             </label>
-            <select id="idPersona" class="form-select"
-                    style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
-                <option value="">-- Seleccione la persona --</option>
-                @foreach (var item in (Microsoft.AspNetCore.Mvc.Rendering.SelectList)ViewData["Personas"]!)
-                {
-                    <option value="@item.Value">@item.Text</option>
-                }
-            </select>
-        </div>
-
-        <!-- Fecha devolución esperada -->
-        <div class="col-md-6">
-            <label for="fechaDevolucion" class="form-label fw-600"
-                   style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                Devolución Esperada
-            </label>
-            <input type="datetime-local" id="fechaDevolucion" class="form-control"
+            <input type="text" id="buscarPersona" class="form-control"
+                   placeholder="Escriba CI, nombre o apellido..."
+                   autocomplete="off"
                    style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;" />
+            <input type="hidden" id="idPersona" />
+            <div id="resultadosPersona" class="list-group mt-2" style="display:none; max-height:220px; overflow:auto;"></div>
+            <small id="personaSeleccionada" style="color:#64748b; display:block; margin-top:6px;">Escriba al menos 2 caracteres para buscar.</small>
         </div>
 
-        <!-- Observaciones -->
         <div class="col-12">
-            <label for="observaciones" class="form-label fw-600"
+            <label class="form-label fw-600"
                    style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
-                Observaciones
+                Devolución estimada <span class="text-danger">*</span>
             </label>
-            <textarea id="observaciones" class="form-control" rows="3" maxlength="300"
-                      placeholder="Opcional..."
-                      style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px; resize:none;"></textarea>
+
+            <div class="d-flex flex-wrap gap-3 mt-1 mb-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="modoDevolucion" id="modoHora" value="hora" checked />
+                    <label class="form-check-label" for="modoHora">Por hora</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="modoDevolucion" id="modoTurno" value="turno" />
+                    <label class="form-check-label" for="modoTurno">Por turno</label>
+                </div>
+            </div>
+
+            <div id="bloqueHoraDevolucion">
+                <input type="time" id="horaDevolucion" class="form-control"
+                       style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px; max-width:230px;" />
+            </div>
+
+            <div id="bloqueTurnoDevolucion" style="display:none;">
+                <select id="idTurnoDevolucion" class="form-select" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px; max-width:360px;">
+                    <option value="">Seleccione un turno</option>
+                </select>
+                <small id="turnoHint" style="color:#64748b; display:block; margin-top:6px;">El sistema tomará automáticamente la hora fin del turno.</small>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="form-check form-switch d-flex align-items-center gap-2">
+                <input class="form-check-input" type="checkbox" id="toggleObservaciones" style="width:2.4rem; height:1.2rem;">
+                <label class="form-check-label fw-600" for="toggleObservaciones"
+                       style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">
+                    Agregar observaciones
+                </label>
+            </div>
+
+            <div id="bloqueObservaciones" class="mt-2" style="display:none;">
+                <textarea id="observaciones" class="form-control" rows="3" maxlength="300"
+                          placeholder="Opcional..."
+                          style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px; resize:none;"></textarea>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="px-3 py-2" style="background:#f8fafc; color:#334155; border-radius:12px; border:1px solid #e2e8f0;">
+                <i class="bi bi-clock-history me-1" style="color:#0369a1;"></i>
+                La fecha y hora del préstamo se registran automáticamente con la hora actual.
+            </div>
         </div>
 
         <!-- Botones -->
@@ -98,14 +122,175 @@
 
 @section Scripts {
 <script>
+    function debounce(fn, delay = 250) {
+        let timeout;
+        return (...args) => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => fn(...args), delay);
+        };
+    }
+
+    function inicializarBuscador({ wrapperId, inputId, hiddenId, listId, selectedId, endpoint, textoInicial }) {
+        const wrapper = document.getElementById(wrapperId);
+        const input = document.getElementById(inputId);
+        const hidden = document.getElementById(hiddenId);
+        const list = document.getElementById(listId);
+        const selected = document.getElementById(selectedId);
+
+        const limpiarResultados = () => {
+            list.innerHTML = '';
+            list.style.display = 'none';
+        };
+
+        const buscar = debounce(async () => {
+            const term = input.value.trim();
+
+            hidden.value = '';
+            selected.textContent = textoInicial;
+
+            if (term.length < 2) {
+                limpiarResultados();
+                return;
+            }
+
+            try {
+                const res = await fetch(`${endpoint}?q=${encodeURIComponent(term)}`);
+                if (!res.ok) throw new Error();
+
+                const data = await res.json();
+
+                if (!data || data.length === 0) {
+                    list.innerHTML = '<div class="list-group-item" style="color:#94a3b8;">Sin resultados</div>';
+                    list.style.display = 'block';
+                    return;
+                }
+
+                list.innerHTML = data.map(item => `
+                    <button type="button" class="list-group-item list-group-item-action"
+                            data-id="${item.id}" data-texto="${item.texto}">
+                        ${item.texto}
+                    </button>
+                `).join('');
+
+                list.style.display = 'block';
+            } catch {
+                list.innerHTML = '<div class="list-group-item" style="color:#991b1b;">Error al buscar</div>';
+                list.style.display = 'block';
+            }
+        }, 250);
+
+        input.addEventListener('input', buscar);
+
+        list.addEventListener('click', (event) => {
+            const btn = event.target.closest('button[data-id]');
+            if (!btn) return;
+
+            hidden.value = btn.dataset.id;
+            input.value = btn.dataset.texto;
+            selected.textContent = `Seleccionado: ${btn.dataset.texto}`;
+            limpiarResultados();
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!wrapper.contains(event.target)) {
+                limpiarResultados();
+            }
+        });
+    }
+
+    inicializarBuscador({
+        wrapperId: 'buscadorLlaveWrap',
+        inputId: 'buscarLlave',
+        hiddenId: 'idLlave',
+        listId: 'resultadosLlave',
+        selectedId: 'llaveSeleccionada',
+        endpoint: '/Prestamos/BuscarLlaves',
+        textoInicial: 'Escriba al menos 2 caracteres para buscar.'
+    });
+
+    inicializarBuscador({
+        wrapperId: 'buscadorPersonaWrap',
+        inputId: 'buscarPersona',
+        hiddenId: 'idPersona',
+        listId: 'resultadosPersona',
+        selectedId: 'personaSeleccionada',
+        endpoint: '/Prestamos/BuscarPersonas',
+        textoInicial: 'Escriba al menos 2 caracteres para buscar.'
+    });
+
+    function actualizarModoDevolucion() {
+        const modo = document.querySelector('input[name="modoDevolucion"]:checked')?.value ?? 'hora';
+        const bloqueHora = document.getElementById('bloqueHoraDevolucion');
+        const bloqueTurno = document.getElementById('bloqueTurnoDevolucion');
+
+        const usarHora = modo === 'hora';
+        bloqueHora.style.display = usarHora ? '' : 'none';
+        bloqueTurno.style.display = usarHora ? 'none' : '';
+
+        if (usarHora) {
+            document.getElementById('idTurnoDevolucion').value = '';
+        } else {
+            document.getElementById('horaDevolucion').value = '';
+        }
+    }
+
+    async function cargarTurnosPrestamo() {
+        const select = document.getElementById('idTurnoDevolucion');
+
+        try {
+            const res = await fetch('/api/prestamos/turnos');
+            if (!res.ok) throw new Error();
+
+            const data = await res.json();
+
+            select.innerHTML = '<option value="">Seleccione un turno</option>' +
+                data.map(t => `<option value="${t.idTurno}">${t.nombre} (${t.horaInicio} - ${t.horaFin})</option>`).join('');
+        } catch {
+            select.innerHTML = '<option value="">Error al cargar turnos</option>';
+        }
+    }
+
+    document.querySelectorAll('input[name="modoDevolucion"]').forEach(el => {
+        el.addEventListener('change', actualizarModoDevolucion);
+    });
+
+    function actualizarObservaciones() {
+        const activar = document.getElementById('toggleObservaciones').checked;
+        const bloque = document.getElementById('bloqueObservaciones');
+        const textarea = document.getElementById('observaciones');
+
+        bloque.style.display = activar ? '' : 'none';
+
+        if (!activar) {
+            textarea.value = '';
+        }
+    }
+
+    document.getElementById('toggleObservaciones').addEventListener('change', actualizarObservaciones);
+
+    actualizarModoDevolucion();
+    actualizarObservaciones();
+    cargarTurnosPrestamo();
+
     async function registrarPrestamo() {
         const idLlave    = parseInt(document.getElementById('idLlave').value);
         const idPersona  = parseInt(document.getElementById('idPersona').value);
-        const fechaRaw   = document.getElementById('fechaDevolucion').value;
-        const obs        = document.getElementById('observaciones').value.trim();
+        const modoDevolucion = document.querySelector('input[name="modoDevolucion"]:checked')?.value ?? 'hora';
+        const horaDevolucion = document.getElementById('horaDevolucion').value;
+        const idTurnoDevolucion = parseInt(document.getElementById('idTurnoDevolucion').value);
+        const usarObservaciones = document.getElementById('toggleObservaciones').checked;
+        const obs = usarObservaciones ? document.getElementById('observaciones').value.trim() : '';
 
-        if (!idLlave)   return mostrarAlert('Debe seleccionar una llave.', false);
-        if (!idPersona) return mostrarAlert('Debe seleccionar una persona.', false);
+        if (!idLlave)   return notify('Debe buscar y seleccionar una llave válida.', false);
+        if (!idPersona) return notify('Debe buscar y seleccionar una persona válida.', false);
+
+        if (modoDevolucion === 'hora' && !horaDevolucion) {
+            return notify('Debe seleccionar una hora de devolución estimada.', false);
+        }
+
+        if (modoDevolucion === 'turno' && !idTurnoDevolucion) {
+            return notify('Debe seleccionar un turno de devolución.', false);
+        }
 
         // Obtener IdUsuario del operador actual desde el claim (cookie)
         // Como fallback usamos 1; en producción leer desde un endpoint o meta tag
@@ -115,7 +300,10 @@
             idLlave,
             idPersona,
             idUsuario,
-            fechaHoraDevolucionEsperada: fechaRaw ? new Date(fechaRaw).toISOString() : null,
+            modoDevolucion,
+            horaDevolucion: modoDevolucion === 'hora' ? horaDevolucion : null,
+            idTurno: modoDevolucion === 'turno' ? idTurnoDevolucion : null,
+            clienteUtcOffsetMinutos: new Date().getTimezoneOffset(),
             observaciones: obs || null
         };
 
@@ -132,26 +320,24 @@
             const json = await res.json();
 
             if (json.exito) {
-                mostrarAlert(json.mensaje, true);
+                notify(json.mensaje, true);
                 setTimeout(() => window.location.href = '@Url.Action("Index", "Prestamos")', 1200);
             } else {
-                mostrarAlert(json.mensaje, false);
+                notify(json.mensaje, false);
                 btn.disabled = false;
                 btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Registrar Préstamo';
             }
         } catch {
-            mostrarAlert('Error de conexión. Intente nuevamente.', false);
+            notify('Error de conexión. Intente nuevamente.', false);
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Registrar Préstamo';
         }
     }
 
-    function mostrarAlert(msg, exito) {
-        const el = document.getElementById('alertMsg');
-        el.style.display = 'flex';
-        el.style.background = exito ? '#dcfce7' : '#fee2e2';
-        el.style.color      = exito ? '#166534' : '#991b1b';
-        el.innerHTML = `<i class="bi bi-${exito ? 'check-circle-fill' : 'exclamation-circle-fill'}"></i> ${msg}`;
+    function notify(msg, exito) {
+        if (window.AppUi?.notify) {
+            window.AppUi.notify(msg, { type: exito ? 'success' : 'error' });
+        }
     }
 </script>
 }

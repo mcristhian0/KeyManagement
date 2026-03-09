@@ -3,10 +3,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 
 namespace SistemaGestionLlaves.Controllers;
 
-[Authorize]
+[Authorize(Roles = AppRoles.Admin)]
 public class RolController : Controller
 {
     private readonly ApplicationDbContext _context;

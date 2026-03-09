@@ -1,5 +1,7 @@
 using BCrypt.Net;
+using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 
 namespace SistemaGestionLlaves.Data;
 
@@ -25,31 +27,86 @@ public static class SeedData
         }
 
         // ── Roles ────────────────────────────────────────────
-if (!context.Roles.Any())
-{
-    context.Roles.AddRange(
-        new Rol
-        {
-            NombreRol = "Administrador",
-            Descripcion = "Acceso total al sistema. Gestiona usuarios, llaves y configuración.",
-            Estado = "A"
-        },
-        new Rol
-        {
-            NombreRol = "Operador",
-            Descripcion = "Registra préstamos, devoluciones y reservas de llaves.",
-            Estado = "A"
-        },
-        new Rol
-        {
-            NombreRol = "Consultor",
-            Descripcion = "Solo puede consultar el estado de las llaves y reportes.",
-            Estado = "A"
-        }
-    );
+        await AsegurarRolesAsync(context);
 
-    await context.SaveChangesAsync();
-}
+        // ── Turnos ───────────────────────────────────────────
+        if (!context.Turnos.Any())
+        {
+            context.Turnos.AddRange(
+                new Turno
+                {
+                    Nombre = "Jornada completa",
+                    HoraInicio = new TimeOnly(0, 0),
+                    HoraFin = new TimeOnly(23, 59),
+                    Orden = 1,
+                    EsJornadaCompleta = true,
+                    Estado = "A"
+                },
+                new Turno
+                {
+                    Nombre = "Mañana",
+                    HoraInicio = new TimeOnly(7, 0),
+                    HoraFin = new TimeOnly(12, 0),
+                    Orden = 2,
+                    EsJornadaCompleta = false,
+                    Estado = "A"
+                },
+                new Turno
+                {
+                    Nombre = "Tarde",
+                    HoraInicio = new TimeOnly(13, 0),
+                    HoraFin = new TimeOnly(18, 0),
+                    Orden = 3,
+                    EsJornadaCompleta = false,
+                    Estado = "A"
+                },
+                new Turno
+                {
+                    Nombre = "Noche",
+                    HoraInicio = new TimeOnly(18, 30),
+                    HoraFin = new TimeOnly(22, 0),
+                    Orden = 4,
+                    EsJornadaCompleta = false,
+                    Estado = "A"
+                }
+            );
+
+            await context.SaveChangesAsync();
+        }
+
+        // ── Compatibilidad reservas antiguas ────────────────
+        var idTurnoJornadaCompleta = context.Turnos
+            .Where(t => t.Estado == "A" && t.EsJornadaCompleta)
+            .Select(t => t.IdTurno)
+            .FirstOrDefault();
+
+        if (idTurnoJornadaCompleta > 0)
+        {
+            var reservasSinDetalle = await context.Reservas
+                .Include(r => r.ReservaTurnos)
+                .Where(r => !r.ReservaTurnos.Any())
+                .ToListAsync();
+
+            foreach (var reserva in reservasSinDetalle)
+            {
+                var fechaInicio = DateOnly.FromDateTime(reserva.FechaInicio);
+                var fechaFin = DateOnly.FromDateTime(reserva.FechaFin);
+
+                for (var fecha = fechaInicio; fecha <= fechaFin; fecha = fecha.AddDays(1))
+                {
+                    reserva.ReservaTurnos.Add(new ReservaTurno
+                    {
+                        Fecha = fecha,
+                        IdTurno = idTurnoJornadaCompleta
+                    });
+                }
+            }
+
+            if (reservasSinDetalle.Count > 0)
+            {
+                await context.SaveChangesAsync();
+            }
+        }
 
         // ── Permisos básicos ─────────────────────────────────
         if (!context.Permisos.Any())
@@ -97,7 +154,7 @@ if (!context.Roles.Any())
                 await context.SaveChangesAsync();
             }
 
-            var rolAdmin = context.Roles.First(r => r.NombreRol == "Administrador");
+            var rolAdmin = context.Roles.First(r => r.NombreRol == AppRoles.Admin);
 
             context.Usuarios.Add(new Usuario
             {
@@ -110,11 +167,25 @@ if (!context.Roles.Any())
             });
             await context.SaveChangesAsync();
         }
-        else if (!BCrypt.Net.BCrypt.Verify(adminPassword, usuarioAdminExistente.PasswordHash))
+        else
         {
-            // El admin existe pero con un hash distinto → actualizar al hash correcto
-            usuarioAdminExistente.PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword);
-            await context.SaveChangesAsync();
+            bool requiereActualizarHash;
+
+            try
+            {
+                requiereActualizarHash = !BCrypt.Net.BCrypt.Verify(adminPassword, usuarioAdminExistente.PasswordHash);
+            }
+            catch (BCrypt.Net.SaltParseException)
+            {
+                requiereActualizarHash = true;
+            }
+
+            if (requiereActualizarHash)
+            {
+                // El admin existe pero con hash inválido o distinto → actualizar al hash correcto
+                usuarioAdminExistente.PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword);
+                await context.SaveChangesAsync();
+            }
         }
 
         // ── Ambientes de prueba ──────────────────────────────
@@ -149,6 +220,86 @@ if (!context.Roles.Any())
                 new Llave { Codigo = "LL-SAL-01",  NumCopias = 3, IdAmbiente = sala.IdAmbiente,   EsMaestra = false, Estado = "D", Observaciones = "Sala de reuniones" },
                 new Llave { Codigo = "LL-INAC-01", NumCopias = 1, IdAmbiente = oficina.IdAmbiente, EsMaestra = false, Estado = "I", Observaciones = "Fuera de servicio" }
             );
+            await context.SaveChangesAsync();
+        }
+    }
+
+    private static async Task AsegurarRolesAsync(ApplicationDbContext context)
+    {
+        var descripciones = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [AppRoles.Admin] = "Acceso total al sistema. Gestiona usuarios, llaves y configuración.",
+            [AppRoles.Operador] = "Gestiona préstamos, reservas, llaves y ambientes.",
+            [AppRoles.Supervisor] = "Accede únicamente a los reportes del sistema."
+        };
+
+        var roles = await context.Roles.OrderBy(r => r.IdRol).ToListAsync();
+        var usuarios = await context.Usuarios.ToListAsync();
+        var rolPermisos = await context.RolPermisos.ToListAsync();
+
+        foreach (var nombreRol in descripciones.Keys)
+        {
+            var grupo = roles
+                .Where(r => AppRoles.Normalize(r.NombreRol).Equals(nombreRol, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (grupo.Count == 0)
+            {
+                var nuevoRol = new Rol
+                {
+                    NombreRol = nombreRol,
+                    Descripcion = descripciones[nombreRol],
+                    Estado = "A"
+                };
+
+                context.Roles.Add(nuevoRol);
+                roles.Add(nuevoRol);
+                continue;
+            }
+
+            var principal = grupo
+                .FirstOrDefault(r => r.NombreRol.Equals(nombreRol, StringComparison.OrdinalIgnoreCase))
+                ?? grupo.First();
+
+            principal.NombreRol = nombreRol;
+            principal.Descripcion = descripciones[nombreRol];
+            principal.Estado = "A";
+
+            foreach (var extra in grupo.Where(r => r.IdRol != principal.IdRol).ToList())
+            {
+                foreach (var usuario in usuarios.Where(u => u.IdRol == extra.IdRol))
+                {
+                    usuario.IdRol = principal.IdRol;
+                }
+
+                var permisosExtra = rolPermisos.Where(rp => rp.IdRol == extra.IdRol).ToList();
+                foreach (var permiso in permisosExtra)
+                {
+                    var yaExiste = rolPermisos.Any(rp => rp.IdRol == principal.IdRol && rp.IdPermiso == permiso.IdPermiso);
+
+                    if (!yaExiste)
+                    {
+                        var nuevoPermisoRol = new RolPermiso
+                        {
+                            IdRol = principal.IdRol,
+                            IdPermiso = permiso.IdPermiso
+                        };
+
+                        context.RolPermisos.Add(nuevoPermisoRol);
+                        rolPermisos.Add(nuevoPermisoRol);
+                    }
+
+                    context.RolPermisos.Remove(permiso);
+                    rolPermisos.Remove(permiso);
+                }
+
+                context.Roles.Remove(extra);
+                roles.Remove(extra);
+            }
+        }
+
+        if (context.ChangeTracker.HasChanges())
+        {
             await context.SaveChangesAsync();
         }
     }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SistemaGestionLlaves.Data;
 using SistemaGestionLlaves.Models;
+using SistemaGestionLlaves.Security;
 
 namespace SistemaGestionLlaves.Controllers;
 
@@ -11,7 +12,7 @@ namespace SistemaGestionLlaves.Controllers;
 /// Controlador responsable de las operaciones CRUD para la entidad Usuario.
 /// Requiere que el usuario esté autenticado para acceder.
 /// </summary>
-[Authorize]
+[Authorize(Roles = AppRoles.Admin)]
 public class UsuariosController : Controller
 {
     private readonly ApplicationDbContext _context;

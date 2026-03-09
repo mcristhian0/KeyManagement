@@ -9,7 +9,7 @@
         <h2 class="fw-bold" style="color:#0f172a; font-size:1.4rem; margin-bottom:2px;">
             <i class="bi bi-key me-2" style="color:#0369a1;"></i>Inventario de Llaves
         </h2>
-        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Estado actual de cada llave, historial de uso y último solicitante.</p>
+        <p class="mb-0" style="color:#64748b; font-size:0.875rem;">Estado actual de cada llave e historial de uso.</p>
     </div>
     <a asp-controller="Reportes" asp-action="Index" class="btn px-4 py-2" style="background:#f1f5f9; color:#64748b; border-radius:12px; border:none; font-weight:600;">
         <i class="bi bi-arrow-left me-1"></i> Volver a Reportes
@@ -44,9 +44,9 @@
             </select>
         </div>
         <div class="col-md-3 d-flex gap-2">
-            <button class="btn px-4 py-2" onclick="cargarInventario()" style="background:#0369a1; color:white; border-radius:12px; border:none; font-weight:600;">Filtrar</button>
-            <button class="btn px-4 py-2" onclick="exportarInventarioPdf()" style="background:#f1f5f9; color:#334155; border-radius:12px; border:none; font-weight:600;">
-                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            <button class="btn filter-btn filter-btn-primary" onclick="cargarInventario()">Filtrar</button>
+            <button class="btn filter-btn filter-btn-report-secondary" onclick="exportarInventarioPdf()">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
             </button>
         </div>
     </div>
@@ -67,8 +67,7 @@
                     <th>Maestra</th>
                     <th>Estado</th>
                     <th>Total Préstamos</th>
-                    <th>Último Solicitante</th>
-                    <th>Última Fecha</th>
+                    <th>Último Uso</th>
                 </tr>
             </thead>
             <tbody id="tablaInventario"></tbody>
@@ -88,7 +87,7 @@
 
     function fmtDate(v) {
         if (!v) return '—';
-        return new Date(v).toLocaleDateString('es-BO', { dateStyle: 'short' });
+        return new Date(v).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
     }
 
     function estadoBadge(estado) {
@@ -124,8 +123,7 @@
                 <td>${l.esMaestra ? '<span class="status-badge" style="background:#ede9fe;color:#6d28d9;">Sí</span>' : '—'}</td>
                 <td>${estadoBadge(l.estado)}</td>
                 <td>${l.totalPrestamos}</td>
-                <td>${l.ultimaPersona}</td>
-                <td>${fmtDate(l.ultimaFecha)}</td>
+                <td>${fmtDate(l.ultimoUso)}</td>
             </tr>
         `).join('');
     }

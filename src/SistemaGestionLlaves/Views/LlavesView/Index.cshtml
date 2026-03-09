@@ -17,39 +17,24 @@
     </a>
 </div>
 
-<!-- Alertas de éxito / error -->
-@if (TempData["Success"] != null)
-{
-    <div class="alert d-flex align-items-center gap-2 mb-4"
-         style="background:#dcfce7; border:none; border-radius:12px; color:#166534;">
-        <i class="bi bi-check-circle-fill"></i> @TempData["Success"]
-    </div>
-}
-@if (TempData["Error"] != null)
-{
-    <div class="alert d-flex align-items-center gap-2 mb-4"
-         style="background:#fee2e2; border:none; border-radius:12px; color:#991b1b;">
-        <i class="bi bi-exclamation-circle-fill"></i> @TempData["Error"]
-    </div>
-}
-
 <!-- Filtros -->
 <div class="ui-card mb-4">
-    <form asp-action="Index" method="get" class="row g-3 align-items-end">
+    <div class="row g-3 align-items-end">
         <div class="col-md-5">
             <label class="form-label fw-600" style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Búsqueda</label>
             <div class="input-group" style="border-radius:12px; overflow:hidden;">
                 <span class="input-group-text" style="background:#f8fafc; border-color:#e2e8f0; color:#94a3b8;">
                     <i class="bi bi-search"></i>
                 </span>
-                <input type="text" name="busqueda" value="@ViewData["busqueda"]"
+                <input type="text" id="busquedaLlaveInput" value="@ViewData["busqueda"]"
                        class="form-control" placeholder="Código o nombre de ambiente..."
+                       autocomplete="off"
                        style="border-color:#e2e8f0; background:#f8fafc;" />
             </div>
         </div>
         <div class="col-md-3">
             <label class="form-label fw-600" style="color:#64748b; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Estado</label>
-            <select name="estado" class="form-select" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
+            <select id="estadoLlaveSelect" class="form-select" style="border-color:#e2e8f0; background:#f8fafc; border-radius:12px;">
                 <option value="">Todos</option>
                 <option value="D" selected="@(ViewData["estado"]?.ToString() == "D")">Disponible</option>
                 <option value="P" selected="@(ViewData["estado"]?.ToString() == "P")">Prestada</option>
@@ -58,21 +43,19 @@
             </select>
         </div>
         <div class="col-md-4 d-flex gap-2">
-            <button type="submit" class="btn px-4 py-2" style="background:#0369a1; color:white; border-radius:12px; font-weight:600; border:none;">
-                <i class="bi bi-funnel me-1"></i>Filtrar
-            </button>
-            <a asp-action="Index" class="btn px-4 py-2" style="background:#f1f5f9; color:#64748b; border-radius:12px; font-weight:600; border:none;">
+            <button type="button" id="limpiarFiltrosLlave" class="btn filter-btn filter-btn-secondary">
                 <i class="bi bi-x-circle me-1"></i>Limpiar
-            </a>
+            </button>
         </div>
-    </form>
+    </div>
+    <div id="llavesSearchError" style="color:#991b1b; font-size:0.8rem; margin-top:8px; display:none;"></div>
 </div>
 
 <!-- Tabla de Llaves -->
 <div class="ui-card">
     <div class="d-flex align-items-center justify-content-between mb-3">
         <h3 class="card-title mb-0">Lista de Llaves</h3>
-        <span style="color:#94a3b8; font-size:0.85rem;">@Model.Count() resultado(s)</span>
+        <span id="contadorLlaves" style="color:#94a3b8; font-size:0.85rem;">@Model.Count() resultado(s)</span>
     </div>
 
     @if (!Model.Any())
@@ -84,7 +67,7 @@
     }
     else
     {
-        <div class="table-responsive">
+        <div class="table-responsive" id="llavesTablaWrapper">
             <table class="table table-borderless mb-0">
                 <thead>
                     <tr>
@@ -96,10 +79,10 @@
                         <th style="text-align:right;">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="tablaLlaves">
                     @foreach (var llave in Model)
                     {
-                        <tr>
+                        <tr data-search="@(llave.Codigo + " " + (llave.Ambiente?.Nombre ?? string.Empty))" data-estado="@llave.Estado">
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <div style="width:36px; height:36px; background:#e0f2fe; border-radius:10px;
@@ -155,12 +138,16 @@
                                            style="background:#e0f2fe; color:#0369a1; border-radius:8px; border:none; padding:6px 10px;">
                                             <i class="bi bi-pencil"></i>
                                         </a>
-                                        <form asp-action="CambiarEstado" asp-route-id="@llave.IdLlave" method="post" class="d-inline">
+                                        <form asp-action="CambiarEstado" asp-route-id="@llave.IdLlave" method="post" class="d-inline"
+                                              data-app-confirm="¿Confirmar cambio de estado de la llave?"
+                                              data-app-confirm-title="Cambio de estado"
+                                              data-app-confirm-ok="Sí, cambiar"
+                                              data-app-confirm-cancel="Cancelar"
+                                              data-app-confirm-variant="warning">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" title="@(llave.Estado == "I" ? "Activar" : "Inactivar")"
                                                     class="btn btn-sm"
-                                                    style="background:@(llave.Estado == "I" ? "#dcfce7" : "#fee2e2"); color:@(llave.Estado == "I" ? "#166534" : "#991b1b"); border-radius:8px; border:none; padding:6px 10px;"
-                                                    onclick="return confirm('¿Confirmar cambio de estado?')">
+                                                    style="background:@(llave.Estado == "I" ? "#dcfce7" : "#fee2e2"); color:@(llave.Estado == "I" ? "#166534" : "#991b1b"); border-radius:8px; border:none; padding:6px 10px;">
                                                 <i class="bi bi-@(llave.Estado == "I" ? "toggle-on" : "toggle-off")"></i>
                                             </button>
                                         </form>
@@ -172,5 +159,142 @@
                 </tbody>
             </table>
         </div>
+
+        <div id="llavesNoResultados" class="text-center py-5" style="color:#94a3b8; display:none;">
+            <i class="bi bi-search" style="font-size:3rem; display:block; margin-bottom:12px;"></i>
+            <p class="mb-0">No se encontraron llaves para los criterios ingresados.</p>
+        </div>
     }
 </div>
+
+@section Scripts {
+<script>
+(() => {
+    'use strict';
+
+    const input = document.getElementById('busquedaLlaveInput');
+    const estadoSelect = document.getElementById('estadoLlaveSelect');
+    const clearButton = document.getElementById('limpiarFiltrosLlave');
+    const tbody = document.getElementById('tablaLlaves');
+    const tableWrapper = document.getElementById('llavesTablaWrapper');
+    const noResults = document.getElementById('llavesNoResultados');
+    const counter = document.getElementById('contadorLlaves');
+    const errorBox = document.getElementById('llavesSearchError');
+
+    if (!input || !estadoSelect || !clearButton || !tbody || !tableWrapper || !noResults || !counter || !errorBox) {
+        return;
+    }
+
+    const normalizeText = (value) =>
+        (value || '')
+            .toString()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim();
+
+    const rows = Array.from(tbody.querySelectorAll('tr')).map((row) => ({
+        row,
+        searchableText: normalizeText(row.dataset.search || row.textContent || ''),
+        estado: (row.dataset.estado || '').trim()
+    }));
+
+    let lastQuery = null;
+    let lastEstado = null;
+
+    const setError = (message) => {
+        if (!message) {
+            errorBox.textContent = '';
+            errorBox.style.display = 'none';
+            return;
+        }
+
+        errorBox.textContent = message;
+        errorBox.style.display = '';
+    };
+
+    const updateUrl = (query, estado) => {
+        const url = new URL(window.location.href);
+
+        if (query) {
+            url.searchParams.set('busqueda', query);
+        } else {
+            url.searchParams.delete('busqueda');
+        }
+
+        if (estado) {
+            url.searchParams.set('estado', estado);
+        } else {
+            url.searchParams.delete('estado');
+        }
+
+        window.history.replaceState(null, '', url.toString());
+    };
+
+    const applyFilter = () => {
+        try {
+            setError('');
+
+            const rawQuery = input.value.trim();
+            const normalizedQuery = normalizeText(rawQuery);
+            const selectedEstado = estadoSelect.value;
+
+            if (rawQuery === lastQuery && selectedEstado === lastEstado) {
+                return;
+            }
+
+            lastQuery = rawQuery;
+            lastEstado = selectedEstado;
+            let visibleRows = 0;
+
+            for (const item of rows) {
+                const matchesQuery = !normalizedQuery || item.searchableText.includes(normalizedQuery);
+                const matchesEstado = !selectedEstado || item.estado === selectedEstado;
+                const visible = matchesQuery && matchesEstado;
+
+                item.row.style.display = visible ? '' : 'none';
+                if (visible) {
+                    visibleRows += 1;
+                }
+            }
+
+            tableWrapper.style.display = visibleRows > 0 ? '' : 'none';
+            noResults.style.display = visibleRows === 0 ? '' : 'none';
+            counter.textContent = `${visibleRows} resultado(s)`;
+            updateUrl(rawQuery, selectedEstado);
+        } catch (error) {
+            console.error(error);
+            setError('No se pudo aplicar la búsqueda en tiempo real. Recarga la página.');
+        }
+    };
+
+    const debounce = (fn, waitMs) => {
+        let timeoutId;
+        return (...args) => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => fn(...args), waitMs);
+        };
+    };
+
+    const applyFilterDebounced = debounce(applyFilter, 180);
+
+    input.addEventListener('input', applyFilterDebounced);
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+    });
+
+    estadoSelect.addEventListener('change', applyFilter);
+
+    clearButton.addEventListener('click', () => {
+        input.value = '';
+        estadoSelect.value = '';
+        applyFilter();
+        input.focus();
+    });
+
+    applyFilter();
+})();
+</script>
+}
